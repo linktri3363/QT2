@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "1.0.0"
+_addon.version = "1.1.0"
 _addon.command = "qt2"
 
 require("tables")
@@ -9,7 +9,7 @@ packets = require("packets")
 res = require("resources")
 
 exampleOnly = false
-debug = true
+debug = false
 fakeNPC = ""
 
 textSkipTimer = 5
@@ -27,7 +27,6 @@ itemTable = {}
 itemType = ""
 itemVerificationComplete = false
 currentTradeTargetName = ""
-lastTradeTargetName = "last"
 spamEnabled = false
 spamReady = false
 spamLastItemUsed = ""
@@ -37,7 +36,8 @@ ownedGeasFeteKeyItems = {}
 tribulensOrRadialensFound = false
 
 tripleQuestionmarkNotificationTime = 0
-tripleQuestionmarkAlert = false
+tripleQuestionmarkAlert = false -- Toggle with //qt2 alert
+alertSound = windower.addon_path .. "alert.wav" -- Optional: drop a .wav named alert.wav in the qt2 folder
 
 status_TradeExpected = false
 status_TradeInProgress = false
@@ -188,6 +188,10 @@ windower.register_event(
             end
 
             return
+        elseif arg[1] and arg[1]:lower() == "alert" then
+            tripleQuestionmarkAlert = not tripleQuestionmarkAlert
+            print(_addon.name .. ": Abyssea ??? spawn alert " .. (tripleQuestionmarkAlert and "ENABLED" or "DISABLED"))
+            return
         elseif arg[1] and arg[1]:lower() == "autoconfirm" then
             autoConfirmReclaimer = not autoConfirmReclaimer
             if autoConfirmReclaimer then
@@ -264,9 +268,17 @@ function spamItemUse(itemName)
 end
 
 function playerMoved()
+    local me = windower.ffxi.get_mob_by_target("me")
+    if not me then -- Zoning or not fully loaded; treat as movement so nothing fires mid-zone
+        playerCurrentPosition = {}
+        playerLastPosition = {}
+        reset()
+        return true
+    end
+
     playerCurrentPosition = {
-        [1] = windower.ffxi.get_mob_by_target("me").x,
-        [2] = windower.ffxi.get_mob_by_target("me").y
+        [1] = me.x,
+        [2] = me.y
     }
 
     if
@@ -313,8 +325,8 @@ function verifyAndCreateItemData() -- Determine the ID, Max Stacksize, and tradi
                     duplicateFound = true
                     matchedItems = matchedItems + 1
                     tradeGroup[k][i].id = foundItemsTable[o].id
-                    tradeGroup[k][i].maxStackSize = foundItemsTable.stack
-                    tradeGroup[k][i].fullName = foundItemsTable.enl
+                    tradeGroup[k][i].maxStackSize = foundItemsTable[o].maxStackSize
+                    tradeGroup[k][i].fullName = foundItemsTable[o].fullName
                     break
                 end
             end
@@ -421,9 +433,8 @@ function verifyNPCAndGetTrades() -- Check the currently target, or target the ne
     currentTradeTargetName = ""
 
     if fakeNPC == "" and (not target or not target.is_npc or target.spawn_type ~= 2) then
-        if res.zones[windower.ffxi.get_info().zone].name:startswith("Abyssea") and itemType:startswith("Abyssea") then
-            targetQuestionMark()
-        else
+        local inAbyssea = res.zones[windower.ffxi.get_info().zone].name:startswith("Abyssea")
+        if not (inAbyssea and targetQuestionMark()) then
             windower.send_command("input /targetnpc")
         end
         coroutine.sleep(0.5)
@@ -571,7 +582,7 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                     if debug then
                         print("Adding First Group", tempTableInventory[itemNumber].group)
                     end
-                    table.insert(groups, {["name"] = tempTableInventory[itemNumber].group, ["complete"] = false}) -- Add the first group. Allows the loops below to function
+                    table.insert(groups, {["name"] = tempTableInventory[itemNumber].group, ["keyItem"] = tempTableInventory[itemNumber].keyItem, ["complete"] = false}) -- Add the first group. Allows the loops below to function
 
                     for x = 1, #tempTableInventory do -- When the first item is found that has a group specified, scan items to determine other groups and place them in the table
                         if tempTableInventory[x].group then
@@ -591,7 +602,7 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                                 table.insert(
                                     groups,
                                     #groups + 1,
-                                    {["name"] = tempTableInventory[x].group, ["complete"] = false}
+                                    {["name"] = tempTableInventory[x].group, ["keyItem"] = tempTableInventory[x].keyItem, ["complete"] = false}
                                 ) -- Complete is check later, and is set to 'true' if all item requirements are met.
                             end
                         end
@@ -731,6 +742,7 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
     local pullCount = 0
     local pullCountTotal = 0
     local itemsPulled = false
+    local uniqueTradeAccountedFor = false
 
     for i = 1, #groups do -- Go through any groups and see if one is complete. Will trade only the items specified in the first complete group
         if debug then
@@ -745,7 +757,7 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                     print("Checking Group :", tempTableInventory[o].group)
                 end
 
-                if not tempTableInventory[o].tradeReady then
+                if tempTableInventory[o].count < (tempTableInventory[o].exact or 1) then
                     if debug then
                         print("Trade Not Ready:", tempTableInventory[o].item)
                     end
@@ -774,7 +786,8 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                     if tempTableInventory[o].group == groups[i].name then
                         tradeCommand =
                             tradeCommand ..
-                            " " .. tempTableInventory[o].exact .. ' "' .. tempTableInventory[o].item .. '"'
+                            " " .. (tempTableInventory[o].exact or 1) .. ' "' .. tempTableInventory[o].item .. '"'
+                        totalItemsInTrade = totalItemsInTrade + (tempTableInventory[o].exact or 1)
                         tradeSlotsAvailable = tradeSlotsAvailable - 1
                     end
                 end
@@ -789,14 +802,16 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
     end
 
     if not commandComplete then
-        local maxLoops = 100 -- Just in case something is horribly broken, the addon won't loop indefinitely
+        local maxLoops = 500 -- Counted per pass (one pass = one trade). Just in case something is horribly broken, the addon won't loop indefinitely
         local curLoop = 0 -- Just in case something is horribly broken, the addon won't loop indefinitely
         if (debug or exampleOnly) and (not loops.requested or (loops.requested and loops.calculated == 0)) then
             print("i", "Inv", "Any", "Moogle", "Name")
             print("--------------------------------------------------")
         end
 
-        while (loops.requested or (not loops.requested and curLoop == 0)) and curLoop ~= maxLoops do
+        while (loops.requested or (not loops.requested and curLoop == 0)) and curLoop < maxLoops do
+            curLoop = curLoop + 1 -- One per pass. Just in case something is horribly broken, the addon won't loop indefinitely
+
             if loops.requested then
                 tradeSlotsAvailable = 8
                 commandComplete = false
@@ -814,7 +829,9 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                         tempTableInventory[i].item
                     )
                 end
-                curLoop = curLoop + 1 -- Just in case something is horribly broken, the addon won't loop indefinitely
+                if tempTableInventory[i].group then -- Group items are only traded as a complete group (handled above)
+                    goto continue
+                end
 
                 if pullEnabled and tempTableAnywhere[i].count > 0 and (loops.requested and not loops.allowed) then
                     if debug then
@@ -830,16 +847,14 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                     tempTableAnywhere[i].count = 0
                 end
 
-                print(pullEnabled)
-                print(tempTableAnywhere[i].count > 0)
-                print(((loops.requested and not loops.allowed) or (not loops.requested and not loops.allowed)))
-
                 if
                     pullEnabled and tempTableAnywhere[i].count > 0 and
                         ((loops.requested and not loops.allowed) or (not loops.requested and not loops.allowed))
                  then
-                    print("Items need pulling")
-                    if not exampleOnly and (inventorySlotsOpen > 0 or exampleOnly) then
+                    if debug then
+                        print("Items need pulling")
+                    end
+                    if not exampleOnly and inventorySlotsOpen > 0 then
                         pullCount = 0
 
                         while inventorySlotsOpen > 0 and tempTableAnywhere[i].count > 0 do
@@ -885,7 +900,7 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                         if debug then
                             print("Not enough for exact trade", tempTableInventory[i].item, tempTableInventory[i].count)
                         end
-                        break
+                        goto continue
                     end
 
                     currentItemsAccountedFor = 0
@@ -913,12 +928,9 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                             break
                         end
 
-                        if curLoop == maxLoops then -- Just in case something is horribly broken, the addon won't loop indefinitely
-                            break
-                        end
                     end
 
-                    if curLoop == maxLoops then
+                    if curLoop >= maxLoops then
                         print(maxLoops .. " loops reached. Check for major malfunction")
                         break
                     end
@@ -964,7 +976,7 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                                     if debug then
                                         print("Skipping unique item when a command already contains non-unique items")
                                     end
-                                    break
+                                    goto continue
                                 else
                                     tradeCommand =
                                         tradeCommand ..
@@ -979,6 +991,8 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                         end
                     end
                 end
+
+                ::continue::
             end
 
             commandComplete = true
@@ -1010,6 +1024,10 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
 
             coroutine.sleep(0.2)
         end
+    end
+
+    if #groups > 0 and tradeCommand == "tradenpc" and inventoryItems > 0 then
+        windower.add_to_chat(chatColor, _addon.name .. ": No complete item set in inventory for " .. currentTradeTargetName)
     end
 
     if pullEnabled and not itemsPulled and availableItems == 0 and not loops.allowed then
@@ -1052,11 +1070,14 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                         tradeGroup[itemType][i].item .. " to user info: " .. tradeGroup[itemType][i].itemByUser
                 )
             end
-            tradeGroup[itemType][i] = {
-                ["item"] = tradeGroup[itemType][i].itemByUser,
-                ["partialMatch"] = true,
-                ["matched"] = false
-            }
+            -- Restore the user's name but keep every other tag (max, exact, unique, zone, keyItem...)
+            local entry = tradeGroup[itemType][i]
+            entry.item = entry.itemByUser
+            entry.itemByUser = nil
+            entry.id = 0
+            entry.maxStackSize = 0
+            entry.fullName = ""
+            entry.matched = false
         end
     end
 
@@ -1181,16 +1202,6 @@ function getOwnedKeyItems()
     return true
 end
 
-function getTableSize(t)
-    local count = 0
-
-    for _ in pairs(t) do
-        count = count + 1
-    end
-
-    return count
-end
-
 function dump(o) -- print a table to console  :   print(dump(table))
     if type(o) == "table" then
         local s = "{ "
@@ -1225,18 +1236,6 @@ windower.register_event(
         end
 
         return modified
-    end
-)
-
-windower.register_event(
-    "outgoing chunk",
-    function(packetID, original, modified, injected)
-        if not injected and packetID == 0x05B then
-            local packet = packets.parse("outgoing", original)
-            if packet and tostring(packet["Automated Message"]) == "false" then
-            --if debug then print("Packet Automated Message:", tostring(packet["Automated Message"])) end
-            end
-        end
     end
 )
 
@@ -1281,7 +1280,8 @@ windower.register_event(
 windower.register_event(
     "action",
     function(action) -- Used for spam
-        if spamEnabled and action.category == 5 then -- finish item use
+        local me = windower.ffxi.get_player()
+        if spamEnabled and action.category == 5 and me and action.actor_id == me.id then -- our own finished item use
             coroutine.sleep(1.5)
             spamItemUse(spamLastItemUsed)
         end
@@ -1308,7 +1308,7 @@ function targetQuestionMark()
     end
 
     if not closest then
-        return
+        return false
     end
 
     --if true then return end
@@ -1326,7 +1326,10 @@ function targetQuestionMark()
                 }
             )
         )
+        return true
     end
+
+    return false
 end
 
 function tripleQuestionmarkSpawnNotification(id, data)
@@ -1368,7 +1371,10 @@ function tripleQuestionmarkSpawnNotification(id, data)
                                     (tradeGroup[tradeType].NPC[i].z - _player.z) ^ 2):sqrt()
 
                                 if distanceToSpawn <= 40 then
-                                    windower.play_sound("D:/Windower/addons/audio/Digital watch beep.wav")
+                                    windower.add_to_chat(chatColor, _addon.name .. ": ??? has spawned nearby!")
+                                    if windower.file_exists(alertSound) then
+                                        windower.play_sound(alertSound)
+                                    end
                                     tripleQuestionmarkNotificationTime = os.clock()
                                 end
                             end
@@ -1386,7 +1392,8 @@ windower.register_event("incoming chunk", tripleQuestionmarkSpawnNotification)
 windower.register_event(
     "incoming text",
     function(original, modified, mode)
-        if not autoConfirmReclaimer then
+        -- Only act on prompts that follow a trade QT2 itself sent to the Reclaimer in the last 10 seconds
+        if not autoConfirmReclaimer or currentTradeTargetName ~= "A.M.A.N. Reclaimer" or os.time() - textSkipTimer > 10 then
             return
         end
         
@@ -1404,10 +1411,12 @@ windower.register_event(
                 if debug then
                     print("Auto-confirmed A.M.A.N. Reclaimer trade")
                 end
-                -- Re-target after confirming
-                coroutine.schedule(function()
-                    windower.send_command("input /targetnpc")
-                end, 0.5)
+                -- Re-target after confirming, only when looping
+                if loops.allowed then
+                    coroutine.schedule(function()
+                        windower.send_command("input /targetnpc")
+                    end, 0.5)
+                end
             end, 0.3)
         end
     end
@@ -1435,7 +1444,7 @@ windower.register_event(
 	unique			: Invalid if combined with 'group'.
 					: If true, it will only trade that specific item without including any others that may go to the same npc
 					: Example: Boyahda Moss Quest. If you have Boyahda Moss and Millioncorn on you, it will only trade one type instead of trying to trade both at the same time
-					: Status: NOT IMPLEMENTED
+					: Status: Implemented
 
 	exact			: Always valid, causes 'max' to be ignored
 					: Will exchange only this number of items per trade. No more, no less. Not needed if the item is Rare, but using it anyway for consistency

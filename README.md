@@ -3,8 +3,8 @@
 A Windower addon for Final Fantasy XI that automates repetitive NPC trades.
 
 **Author:** Valok@Asura  
-**Version:** 1.0.0  
-**Dependency:** Requires the **TradeNPC** addon to be loaded
+**Version:** 1.1.0  
+**Dependencies:** Requires the **TradeNPC** addon to be loaded. The `pull` options also require **Itemizer**.
 
 ## Installation
 
@@ -26,6 +26,7 @@ A Windower addon for Final Fantasy XI that automates repetitive NPC trades.
 | `//qt2 loop pull` | Loop and pull items from satchel/sack/case as needed |
 | `//qt2 pull` | Pull items from storage for a single trade |
 | `//qt2 autoconfirm` | Toggle auto-confirm for A.M.A.N. Reclaimer trades |
+| `//qt2 alert` | Toggle the Abyssea ??? spawn alert (chat message, plus `alert.wav` from the qt2 folder if present) |
 | `//qt2 ex` | Toggle example mode (shows commands without executing) |
 | `//qt2 xyz` | Copy targeted NPC's coordinates to clipboard |
 | `//qt2 spam [item]` | Repeatedly use an item (e.g., Forbidden Keys) |
@@ -51,9 +52,11 @@ A Windower addon for Final Fantasy XI that automates repetitive NPC trades.
 
 ## A.M.A.N. Reclaimer Auto-Confirm
 
-When trading JSE capes to the A.M.A.N. Reclaimer, the addon will automatically confirm the "Would you like X reclamation marks?" prompt and re-target the NPC for continuous looping.
+When QT2 trades JSE capes to the A.M.A.N. Reclaimer, the addon will automatically confirm the "Would you like X reclamation marks?" prompt and re-target the NPC for continuous looping.
 
 - Enabled by default
+- Only fires on prompts following a trade QT2 sent itself (manual trades are left alone)
+- Re-targets the NPC only while looping
 - Toggle with `//qt2 autoconfirm`
 
 ## Adding New NPCs/Items
