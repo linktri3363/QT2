@@ -654,7 +654,7 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                                 keyItemNeeded = true
 
                                 for i = 1, #ownedGeasFeteKeyItems do
-                                    if tempTableInventory[itemNumber].keyItem == ownedGeasFeteKeyItems[i].name then
+                                    if tempTableInventory[itemNumber].keyItem:lower() == ownedGeasFeteKeyItems[i].name:lower() then
                                         keyItemNeeded = false
                                         break
                                     end
@@ -769,7 +769,7 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
 
         if groupReady then
             for o = 1, #ownedGeasFeteKeyItems do
-                if ownedGeasFeteKeyItems[o].name == groups[i].keyItem then
+                if groups[i].keyItem and ownedGeasFeteKeyItems[o].name:lower() == groups[i].keyItem:lower() then
                     if debug then
                         print("Key Item: " .. groups[i].keyItem .. " already in possession. Ignoring trade.")
                     end
@@ -1849,15 +1849,25 @@ tradeGroup.GeasFeteRuann = {
     [28] = {item = "Vidmapire's Claw", unique = true, exact = 5, keyItem = "Palila's Talon"},
     [29] = {item = "Centurio's Armor", unique = true, exact = 5, keyItem = "Yilan's Scale"},
     -- Tier 1
-    [30] = {item = "Bhefhel Marlin", unique = true, exact = 1}
-    --[31] = {item = "Pamama Tart", unique = true, exact = 1},
-    --[32] = {item = "Turtle Bangles", unique = true, exact = 1},
-    --[33] = {item = "Cermet Chunk", unique = true, exact = 2},
-    --[34] = {item = "Platinum Ingot", unique = true, exact = 2},
-    --[35] = {item = "Catobl. Leather", unique = true, exact = 2},
-    --[36] = {item = "Karakul Cloth", unique = true, exact = 2},
-    --[37] = {item = "Ebony Lumber", unique = true, exact = 2},
-    --[38] = {item = "Steel Ingot", unique = true, exact = 2},
+    [30] = {item = "Bhefhel Marlin", unique = true, exact = 1},
+    -- Heavenly Beasts (BG-Wiki: 3 scraps each; requires having defeated the original Kirin)
+    [31] = {item = "Byakko Scrap", unique = true, exact = 3, keyItem = "Byakko's Pride"},
+    [32] = {item = "Genbu Scrap", unique = true, exact = 3, keyItem = "Genbu's Honor"},
+    [33] = {item = "Suzaku Scrap", unique = true, exact = 3, keyItem = "Suzaku's Benefaction"},
+    [34] = {item = "Seiryu Scrap", unique = true, exact = 3}, -- TODO: add keyItem once the KI name is confirmed in game
+    -- Kirin (BG-Wiki: 5 of each scrap). Trades before the single-scrap entries above when you hold 5+ of all four.
+    [35] = {item = "Byakko Scrap", exact = 5, group = "Kirin", keyItem = "Kirin's Fervor"},
+    [36] = {item = "Genbu Scrap", exact = 5, group = "Kirin", keyItem = "Kirin's Fervor"},
+    [37] = {item = "Seiryu Scrap", exact = 5, group = "Kirin", keyItem = "Kirin's Fervor"},
+    [38] = {item = "Suzaku Scrap", exact = 5, group = "Kirin", keyItem = "Kirin's Fervor"}
+    --[39] = {item = "Pamama Tart", unique = true, exact = 1},
+    --[40] = {item = "Turtle Bangles", unique = true, exact = 1},
+    --[41] = {item = "Cermet Chunk", unique = true, exact = 2},
+    --[42] = {item = "Platinum Ingot", unique = true, exact = 2},
+    --[43] = {item = "Catobl. Leather", unique = true, exact = 2},
+    --[44] = {item = "Karakul Cloth", unique = true, exact = 2},
+    --[45] = {item = "Ebony Lumber", unique = true, exact = 2},
+    --[46] = {item = "Steel Ingot", unique = true, exact = 2},
 }
 
 tradeGroup.GeasFeteReisenjima = {
@@ -1866,10 +1876,10 @@ tradeGroup.GeasFeteReisenjima = {
         {name = "Shiftrix"}
     },
     -- Tier 4
-    [1] = {item = "Ashweed", exact = 3, group = "Bashmu", keyItem = "Bashmu's Trinket"},
-    [2] = {item = "Void Grass", exact = 3, group = "Bashmu", keyItem = "Bashmu's Trinket"},
-    [3] = {item = "Vermihumus", exact = 1, group = "Bashmu", keyItem = "Bashmu's Trinket"},
-    [4] = {item = "Coalition Humus", exact = 1, group = "Bashmu", keyItem = "Bashmu's Trinket"},
+    [1] = {item = "Ashweed", exact = 3, group = "Albumen", keyItem = "Albumen's Flower"},
+    [2] = {item = "Void Grass", exact = 3, group = "Albumen", keyItem = "Albumen's Flower"},
+    [3] = {item = "Vermihumus", exact = 1, group = "Albumen", keyItem = "Albumen's Flower"},
+    [4] = {item = "Coalition Humus", exact = 1, group = "Albumen", keyItem = "Albumen's Flower"},
     [5] = {item = "Voidsnapper", exact = 3, group = "Erinys", keyItem = "Erinys's Beak"},
     [6] = {item = "Ashweed", exact = 3, group = "Erinys", keyItem = "Erinys's Beak"},
     [7] = {item = "Mistmelt", exact = 1, group = "Erinys", keyItem = "Erinys's Beak"},
@@ -1898,11 +1908,11 @@ tradeGroup.GeasFeteReisenjima = {
     [29] = {item = "Sovereign Behemoth's Hide", unique = true, exact = 1, keyItem = "Maju's Claw"},
     [30] = {item = "Tolba's Shell", unique = true, exact = 1, keyItem = "Neak's Treasure"},
     [31] = {item = "Hidhaegg's Scale", unique = true, exact = 1, keyItem = "Yakshi's Scroll"},
-    -- Tier 3
+    -- Tier 2
     [32] = {item = "Gramk-Droog's grand coffer", unique = true, exact = 1, keyItem = "Bashmu's Trinket"},
     [33] = {item = "Ignor-Mnt's grand coffer", unique = true, exact = 2, keyItem = "Gajasimha's Mane"},
     [34] = {item = "Durs-Vike's grand coffer", unique = true, exact = 2, keyItem = "Ironside's Maul"},
-    [35] = {item = "Liij-Vok's grand coffer", unique = true, exact = 2, keyItem = "Old Shuck's Tufs"},
+    [35] = {item = "Liij-Vok's grand coffer", unique = true, exact = 2, keyItem = "Old Shuck's Tuft"},
     [36] = {item = "Tryl-Wuj's grand coffer", unique = true, exact = 2, keyItem = "Sarsaok's Hoard"},
     [37] = {item = "Ymmr-Ulvid's grand coffer", unique = true, exact = 2, keyItem = "Strophadia's Pearl"},
     [38] = {item = "Behem. Leather", unique = true, exact = 1},
