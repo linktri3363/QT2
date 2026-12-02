@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "1.1.0"
+_addon.version = "1.2.0"
 _addon.command = "qt2"
 
 require("tables")
@@ -11,6 +11,7 @@ res = require("resources")
 exampleOnly = false
 debug = false
 fakeNPC = ""
+itemFilter = "" -- Set by //qt2 <item name>; only matching items are traded
 
 textSkipTimer = 5
 chatColor = 50 -- 8 pink, 21 gray, 28 light red, 50 yellow, 63 light yellow
@@ -91,29 +92,11 @@ windower.register_event(
     "addon command",
     function(...)
         reset()
+        itemFilter = ""
 
-        if arg[1] and arg[1]:lower() == "loop" then
-            loops.requested = true
-
-            if arg[2] and tonumber(arg[2]) then
-                loops.numberRequestedByUser = tonumber(arg[2])
-            elseif arg[2] and arg[2]:lower() ~= "pull" then
-                print(_addon.name .. ": Invalid loop number entered: " .. arg[2])
-                print(_addon.name .. ": Valid examples: 'qt2 loop 5' 'qt2 loop 3 pull'")
-                return
-            end
-
-            if (arg[2] and arg[2]:lower() == "pull") or (arg[3] and arg[3]:lower() == "pull") then
-                if debug then
-                    print("Pulling Enabled")
-                end
-                pullEnabled = true
-            end
-        elseif arg[1] and arg[1]:lower() == "pull" then
-            if debug then
-                print("Pulling Enabled")
-            end
-            pullEnabled = true
+        if arg[1] and (arg[1]:lower() == "help" or arg[1] == "?") then
+            printHelp()
+            return
         elseif arg[1] and arg[1]:lower() == "xyz" then
             local zone = res.zones[windower.ffxi.get_info().zone].name
             local target = windower.ffxi.get_mob_by_target("t")
@@ -202,6 +185,8 @@ windower.register_event(
             return
         end
 
+        parseTradeArgs(arg)
+
         if not status_TradeInProgress then
             doTheThing()
         else
@@ -209,6 +194,95 @@ windower.register_event(
         end
     end
 )
+
+-- Reads trade options in any order: loop [#], pull, and an optional item name.
+-- Examples: //qt2 loop | //qt2 "Fire Crystal" loop | //qt2 loop 3 pull Fire Crystal
+function parseTradeArgs(args)
+    local words = {}
+    local i = 1
+
+    while args[i] do
+        local word = args[i]
+        local lower = word:lower()
+
+        if lower == "loop" then
+            loops.requested = true
+            if args[i + 1] and tonumber(args[i + 1]) then
+                loops.numberRequestedByUser = tonumber(args[i + 1])
+                i = i + 1
+            end
+        elseif lower == "pull" then
+            pullEnabled = true
+        else
+            table.insert(words, word)
+        end
+
+        i = i + 1
+    end
+
+    if #words > 0 then
+        itemFilter = table.concat(words, " "):gsub('^"(.*)"$', "%1")
+        windower.add_to_chat(chatColor, _addon.name .. ': Only trading items matching "' .. itemFilter .. '"')
+    end
+end
+
+function matchesItemFilter(entry)
+    if itemFilter == "" then
+        return true
+    end
+
+    local filter = itemFilter:lower()
+    for _, name in ipairs({entry.item, entry.fullName, entry.itemByUser}) do
+        if type(name) == "string" and name:lower():find(filter, 1, true) then
+            return true
+        end
+    end
+
+    return false
+end
+
+-- Returns a copy of a trade list keeping only entries that match itemFilter.
+-- A matching item keeps its whole group so set trades (Geas Fete etc.) still work.
+function filterTradeList(list)
+    if itemFilter == "" then
+        return list
+    end
+
+    local keepGroups = {}
+    for i = 1, #list do
+        if list[i].group and matchesItemFilter(list[i]) then
+            keepGroups[list[i].group] = true
+        end
+    end
+
+    local filtered = {NPC = list.NPC}
+    for i = 1, #list do
+        if matchesItemFilter(list[i]) or (list[i].group and keepGroups[list[i].group]) then
+            table.insert(filtered, list[i])
+        end
+    end
+
+    return filtered
+end
+
+function printHelp()
+    local lines = {
+        "Commands (target the NPC first):",
+        "  //qt2  - trade everything this NPC accepts",
+        "  //qt2 <item name>  - trade only that item (partial names work, e.g. //qt2 fire crystal)",
+        "  //qt2 [item] loop [#]  - repeat the trade (optionally # times)",
+        "  //qt2 [item] pull  - pull items from satchel/sack/case first (needs Itemizer)",
+        "  //qt2 ex  - example mode: show the trade command without trading",
+        "  //qt2 spam <item>  - use an item repeatedly; //qt2 spam to stop",
+        "  //qt2 autoconfirm  - toggle A.M.A.N. Reclaimer auto-confirm",
+        "  //qt2 alert  - toggle the Abyssea ??? spawn alert",
+        "  //qt2 xyz  - copy the target's coordinates to the clipboard",
+        "  //qt2 help  - show this list"
+    }
+    for _, line in ipairs(lines) do
+        windower.add_to_chat(chatColor, _addon.name .. ": " .. line)
+    end
+end
 
 function doTheThing()
     if not itemVerificationComplete then
@@ -559,9 +633,17 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
     }
     local bagItems = {}
 
-    local tempTableInventory = table.copy(tradeGroup[itemType])
-    local tempTableMoogleOnly = table.copy(tradeGroup[itemType])
-    local tempTableAnywhere = table.copy(tradeGroup[itemType])
+    local tradeList = filterTradeList(tradeGroup[itemType])
+
+    if itemFilter ~= "" and #tradeList == 0 then
+        windower.add_to_chat(chatColor, _addon.name .. ': ' .. currentTradeTargetName .. ' does not take anything matching "' .. itemFilter .. '". Nothing traded.')
+        reset()
+        return
+    end
+
+    local tempTableInventory = table.copy(tradeList)
+    local tempTableMoogleOnly = table.copy(tradeList)
+    local tempTableAnywhere = table.copy(tradeList)
 
     local availableItems = 0
     local inaccessibleItems = 0
@@ -577,7 +659,7 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
         bagItems = windower.ffxi.get_items(bags[b])
 
         if bagItems then
-            for itemNumber = 1, #tradeGroup[itemType] do
+            for itemNumber = 1, #tradeList do
                 if tempTableInventory[itemNumber].group and #groups == 0 then -- Checks tag: group    Only runs if the groups table hasn't been built
                     if debug then
                         print("Adding First Group", tempTableInventory[itemNumber].group)
@@ -616,8 +698,8 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                 for bagItem = 1, #bagItems do
                     if
                         bags[b] == "inventory" and tempTableInventory[itemNumber].partialMatch and
-                            not tradeGroup[itemType][itemNumber].matched and
-                            tradeGroup[itemType][itemNumber].id == 0 and
+                            not tradeList[itemNumber].matched and
+                            tradeList[itemNumber].id == 0 and
                             bagItems[bagItem].id > 0 and
                             string.find(
                                 res.items[bagItems[bagItem].id].enl:lower(),
@@ -630,15 +712,15 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                             res.items[bagItems[bagItem].id].enl:lower()
                         )
 
-                        tradeGroup[itemType][itemNumber].matched = true
-                        tradeGroup[itemType][itemNumber].itemByUser = tostring(tradeGroup[itemType][itemNumber].item) -- Creates a new field that will be used to reset the item name to what the user provided
-                        tradeGroup[itemType][itemNumber].item = res.items[bagItems[bagItem].id].en
+                        tradeList[itemNumber].matched = true
+                        tradeList[itemNumber].itemByUser = tostring(tradeList[itemNumber].item) -- Creates a new field that will be used to reset the item name to what the user provided
+                        tradeList[itemNumber].item = res.items[bagItems[bagItem].id].en
 
-                        tradeGroup[itemType][itemNumber].id = bagItems[bagItem].id
-                        tradeGroup[itemType][itemNumber].maxStackSize = res.items[bagItems[bagItem].id].stack
-                        tradeGroup[itemType][itemNumber].fullName = res.items[bagItems[bagItem].id].enl
-                        tradeGroup[itemType][itemNumber].count = 0
-                        tradeGroup[itemType][itemNumber].groupReady = false
+                        tradeList[itemNumber].id = bagItems[bagItem].id
+                        tradeList[itemNumber].maxStackSize = res.items[bagItems[bagItem].id].stack
+                        tradeList[itemNumber].fullName = res.items[bagItems[bagItem].id].enl
+                        tradeList[itemNumber].count = 0
+                        tradeList[itemNumber].groupReady = false
 
                         verifyNPCAndGetTrades()
                         --calculateAndTrade()
@@ -646,7 +728,7 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                         return
                     end
 
-                    if bagItems[bagItem].id > 0 and bagItems[bagItem].id == tradeGroup[itemType][itemNumber].id then
+                    if bagItems[bagItem].id > 0 and bagItems[bagItem].id == tradeList[itemNumber].id then
                         if bags[b] == "inventory" then
                             --if debug and not loops.calculationComplete then print("ID Match:", tempTableInventory[itemNumber].item) end
 
