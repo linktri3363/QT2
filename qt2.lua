@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "1.2.0"
+_addon.version = "1.2.1"
 _addon.command = "qt2"
 
 require("tables")
@@ -901,7 +901,9 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                 tradeCommand = "tradenpc"
             end
 
+            local stopItems = false
             for i = 1, #tempTableInventory do
+                repeat -- "break" inside this repeat skips to the next item (Windower's Lua has no goto)
                 if debug then
                     print(
                         i,
@@ -912,7 +914,7 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                     )
                 end
                 if tempTableInventory[i].group then -- Group items are only traded as a complete group (handled above)
-                    goto continue
+                    break -- next item
                 end
 
                 if pullEnabled and tempTableAnywhere[i].count > 0 and (loops.requested and not loops.allowed) then
@@ -982,7 +984,7 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                         if debug then
                             print("Not enough for exact trade", tempTableInventory[i].item, tempTableInventory[i].count)
                         end
-                        goto continue
+                        break -- next item
                     end
 
                     currentItemsAccountedFor = 0
@@ -1014,6 +1016,7 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
 
                     if curLoop >= maxLoops then
                         print(maxLoops .. " loops reached. Check for major malfunction")
+                        stopItems = true
                         break
                     end
 
@@ -1046,6 +1049,7 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                                 if debug then
                                     print("Unique trades:", loops.uniqueTrades)
                                 end
+                                stopItems = true
                                 break
                             else
                                 tradeCommand =
@@ -1058,7 +1062,7 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                                     if debug then
                                         print("Skipping unique item when a command already contains non-unique items")
                                     end
-                                    goto continue
+                                    break -- next item
                                 else
                                     tradeCommand =
                                         tradeCommand ..
@@ -1074,7 +1078,11 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                     end
                 end
 
-                ::continue::
+                until true
+
+                if stopItems then
+                    break
+                end
             end
 
             commandComplete = true
