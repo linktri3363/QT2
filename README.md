@@ -3,7 +3,7 @@
 A Windower addon for Final Fantasy XI that automates repetitive NPC trades.
 
 **Author:** Valok@Asura  
-**Version:** 1.3.0  
+**Version:** 1.3.1  
 **Dependencies:** Requires the **TradeNPC** addon to be loaded. The `pull` options also require **Itemizer**.
 
 ## Installation
@@ -31,6 +31,7 @@ A Windower addon for Final Fantasy XI that automates repetitive NPC trades.
 | `//qt2 alert` | Toggle the Abyssea ??? spawn alert (chat message, plus `alert.wav` from the qt2 folder if present) |
 | `//qt2 ex` | Toggle example mode (shows commands without executing) |
 | `//qt2 xyz` | Copy targeted NPC's coordinates to clipboard |
+| `//qt2 capture` | Toggle logging of NPC menu packets to `capture.log` (used to add menu skips) |
 | `//qt2 spam [item]` | Repeatedly use an item (e.g., Forbidden Keys) |
 
 ## Usage

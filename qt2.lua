@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "1.3.0"
+_addon.version = "1.3.1"
 _addon.command = "qt2"
 
 require("tables")
@@ -12,6 +12,7 @@ exampleOnly = false
 debug = false
 fakeNPC = ""
 itemFilter = "" -- Set by //qt2 <item name>; only matching items are traded
+captureMenus = false -- //qt2 capture: log NPC menu packets to capture.log (for adding menu skips)
 
 textSkipTimer = 5
 chatColor = 50 -- 8 pink, 21 gray, 28 light red, 50 yellow, 63 light yellow
@@ -171,6 +172,15 @@ windower.register_event(
             end
 
             return
+        elseif arg[1] and arg[1]:lower() == "capture" then
+            captureMenus = not captureMenus
+            if captureMenus then
+                print(_addon.name .. ": Menu capture ON. Trade to the NPC by hand and finish the menu, then //qt2 capture again.")
+                print(_addon.name .. ": Packets are logged to " .. windower.addon_path .. "capture.log")
+            else
+                print(_addon.name .. ": Menu capture OFF")
+            end
+            return
         elseif arg[1] and arg[1]:lower() == "alert" then
             tripleQuestionmarkAlert = not tripleQuestionmarkAlert
             print(_addon.name .. ": Abyssea ??? spawn alert " .. (tripleQuestionmarkAlert and "ENABLED" or "DISABLED"))
@@ -277,6 +287,7 @@ function printHelp()
         "  //qt2 autoconfirm  - toggle auto-confirm (A.M.A.N. Reclaimer, Temenos Furnace)",
         "  //qt2 alert  - toggle the Abyssea ??? spawn alert",
         "  //qt2 xyz  - copy the target's coordinates to the clipboard",
+        "  //qt2 capture  - log NPC menu packets to capture.log (for adding menu skips)",
         "  //qt2 help  - show this list"
     }
     for _, line in ipairs(lines) do
@@ -1503,6 +1514,44 @@ function tripleQuestionmarkSpawnNotification(id, data)
 end
 
 windower.register_event("incoming chunk", tripleQuestionmarkSpawnNotification)
+
+-- //qt2 capture: write NPC event/menu packets to capture.log so menu skips can be added for new NPCs
+local function logMenuPacket(direction, id, data)
+    local ok, packet = pcall(packets.parse, direction, data)
+    local fields = {}
+    if ok and packet then
+        for k, v in pairs(packet) do
+            if type(v) ~= "table" and type(v) ~= "function" and k ~= "_raw" and k ~= "_data" then
+                table.insert(fields, tostring(k) .. "=" .. tostring(v))
+            end
+        end
+        table.sort(fields)
+    end
+    local hex = data:gsub(".", function(c) return string.format("%02X ", c:byte()) end)
+    local line = os.date("%H:%M:%S") .. " " .. direction .. " 0x" .. string.format("%03X", id) .. " | " ..
+        table.concat(fields, ", ") .. "\n    raw: " .. hex
+    print(_addon.name .. " capture: " .. direction .. " 0x" .. string.format("%03X", id))
+    local f = io.open(windower.addon_path .. "capture.log", "a")
+    if f then
+        f:write(line .. "\n")
+        f:close()
+    end
+end
+
+local captureIncoming = {[0x032] = true, [0x033] = true, [0x034] = true, [0x052] = true, [0x05C] = true}
+local captureOutgoing = {[0x01A] = true, [0x036] = true, [0x05B] = true, [0x05C] = true}
+
+windower.register_event("incoming chunk", function(id, data)
+    if captureMenus and captureIncoming[id] then
+        logMenuPacket("incoming", id, data)
+    end
+end)
+
+windower.register_event("outgoing chunk", function(id, data)
+    if captureMenus and captureOutgoing[id] then
+        logMenuPacket("outgoing", id, data)
+    end
+end)
 
 -- Auto-confirm prompts that follow a trade QT2 itself sent (within 10 seconds).
 -- Each key press sequence is "up, enter": moves the cursor from the default
