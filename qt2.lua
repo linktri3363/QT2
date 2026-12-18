@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "1.2.1"
+_addon.version = "1.3.0"
 _addon.command = "qt2"
 
 require("tables")
@@ -42,7 +42,7 @@ alertSound = windower.addon_path .. "alert.wav" -- Optional: drop a .wav named a
 
 status_TradeExpected = false
 status_TradeInProgress = false
-autoConfirmReclaimer = true -- Auto-confirm A.M.A.N. Reclaimer trades
+autoConfirmReclaimer = true -- Auto-confirm A.M.A.N. Reclaimer and Temenos Furnace trades (//qt2 autoconfirm)
 
 function reset()
     status_TradeExpected = false
@@ -178,9 +178,9 @@ windower.register_event(
         elseif arg[1] and arg[1]:lower() == "autoconfirm" then
             autoConfirmReclaimer = not autoConfirmReclaimer
             if autoConfirmReclaimer then
-                print(_addon.name .. ": Auto-confirm for A.M.A.N. Reclaimer ENABLED")
+                print(_addon.name .. ": Auto-confirm for A.M.A.N. Reclaimer and Temenos Furnace ENABLED")
             else
-                print(_addon.name .. ": Auto-confirm for A.M.A.N. Reclaimer DISABLED")
+                print(_addon.name .. ": Auto-confirm for A.M.A.N. Reclaimer and Temenos Furnace DISABLED")
             end
             return
         end
@@ -274,7 +274,7 @@ function printHelp()
         "  //qt2 [item] pull  - pull items from satchel/sack/case first (needs Itemizer)",
         "  //qt2 ex  - example mode: show the trade command without trading",
         "  //qt2 spam <item>  - use an item repeatedly; //qt2 spam to stop",
-        "  //qt2 autoconfirm  - toggle A.M.A.N. Reclaimer auto-confirm",
+        "  //qt2 autoconfirm  - toggle auto-confirm (A.M.A.N. Reclaimer, Temenos Furnace)",
         "  //qt2 alert  - toggle the Abyssea ??? spawn alert",
         "  //qt2 xyz  - copy the target's coordinates to the clipboard",
         "  //qt2 help  - show this list"
@@ -502,11 +502,22 @@ function verifyAndCreateItemData() -- Determine the ID, Max Stacksize, and tradi
     end
 end
 
+function isKnownTradeTarget(name)
+    for _, group in pairs(tradeGroup) do
+        for i = 1, #group.NPC do
+            if group.NPC[i].name == name then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 function verifyNPCAndGetTrades() -- Check the currently target, or target the nearest NPC, verify they have trades configures, define the itemType, and build the itemTable
     local target = windower.ffxi.get_mob_by_target("t")
     currentTradeTargetName = ""
 
-    if fakeNPC == "" and (not target or not target.is_npc or target.spawn_type ~= 2) then
+    if fakeNPC == "" and (not target or not (isKnownTradeTarget(target.name) or (target.is_npc and target.spawn_type == 2))) then
         local inAbyssea = res.zones[windower.ffxi.get_info().zone].name:startswith("Abyssea")
         if not (inAbyssea and targetQuestionMark()) then
             windower.send_command("input /targetnpc")
@@ -862,6 +873,21 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
             if not keyItemOwned then
                 if debug then
                     print("Group: " .. groups[i].name .. " is ready to trade")
+                end
+
+                -- Loop calculation: how many complete sets are in inventory
+                if loops.requested and not loops.calculationComplete then
+                    local sets = math.huge
+                    for o = 1, #tempTableInventory do
+                        if tempTableInventory[o].group == groups[i].name then
+                            sets = math.min(sets, math.floor(tempTableInventory[o].count / (tempTableInventory[o].exact or 1)))
+                        end
+                    end
+                    if loops.numberRequestedByUser > 0 then
+                        sets = math.min(sets, loops.numberRequestedByUser)
+                    end
+                    loops.calculated = sets
+                    loops.calculationComplete = true
                 end
 
                 for o = 1, #tempTableInventory do
@@ -1478,36 +1504,63 @@ end
 
 windower.register_event("incoming chunk", tripleQuestionmarkSpawnNotification)
 
--- Auto-confirm A.M.A.N. Reclaimer trades
+-- Auto-confirm prompts that follow a trade QT2 itself sent (within 10 seconds).
+-- Each key press sequence is "up, enter": moves the cursor from the default
+-- choice to the confirm option and selects it.
+local confirmKeys = "setkey up down; wait 0.1; setkey up up; wait 0.1; setkey enter down; wait 0.1; setkey enter up"
+local furnaceObtained = false
+
+local function retargetIfLooping()
+    if loops.allowed then
+        coroutine.schedule(function()
+            windower.send_command("input /targetnpc")
+        end, 0.5)
+    end
+end
+
 windower.register_event(
     "incoming text",
     function(original, modified, mode)
-        -- Only act on prompts that follow a trade QT2 itself sent to the Reclaimer in the last 10 seconds
-        if not autoConfirmReclaimer or currentTradeTargetName ~= "A.M.A.N. Reclaimer" or os.time() - textSkipTimer > 10 then
+        if not autoConfirmReclaimer or os.time() - textSkipTimer > 10 then
             return
         end
-        
-        if debug and original:find("A.M.A.N. Reclaimer") then
-            print("Reclaimer text detected: " .. original:sub(1, 50))
-        end
-        
-        -- Detect the Reclaimer confirmation prompt (Would you like 600 reclamation marks)
-        if original:find("Would you like") and original:find("reclamation") then
+
+        -- A.M.A.N. Reclaimer: "Would you like ... reclamation marks?"
+        if currentTradeTargetName == "A.M.A.N. Reclaimer" and original:find("Would you like") and original:find("reclamation") then
             if debug then
-                print("Confirmation prompt detected!")
+                print("Reclaimer confirmation prompt detected")
             end
             coroutine.schedule(function()
-                windower.send_command("setkey up down; wait 0.1; setkey up up; wait 0.1; setkey enter down; wait 0.1; setkey enter up")
-                if debug then
-                    print("Auto-confirmed A.M.A.N. Reclaimer trade")
-                end
-                -- Re-target after confirming, only when looping
-                if loops.allowed then
-                    coroutine.schedule(function()
-                        windower.send_command("input /targetnpc")
-                    end, 0.5)
-                end
+                windower.send_command(confirmKeys)
+                retargetIfLooping()
             end, 0.3)
+            return
+        end
+
+        -- Temenos Furnace: "Able to create auge scintistone." then a Create / Do not create menu.
+        -- Press up+enter once the menu should be open, and once more if nothing was obtained yet
+        -- (covers the case where the text needed an Enter before the menu appeared).
+        if currentTradeTargetName == "Temenos Furnace" then
+            if original:find("Obtained") and original:lower():find("scintistone") then
+                furnaceObtained = true
+                retargetIfLooping()
+            elseif original:find("Able to create") then
+                if debug then
+                    print("Temenos Furnace prompt detected")
+                end
+                furnaceObtained = false
+                coroutine.schedule(function()
+                    windower.send_command(confirmKeys)
+                end, 1.0)
+                coroutine.schedule(function()
+                    if not furnaceObtained and status_TradeInProgress then
+                        if debug then
+                            print("Temenos Furnace: no result yet, confirming again")
+                        end
+                        windower.send_command(confirmKeys)
+                    end
+                end, 4.0)
+            end
         end
     end
 )
@@ -1823,6 +1876,20 @@ tradeGroup.SoulPlate = {
         {name = "Sanraku"}
     },
     {item = "Soul Plate", max = 1}
+}
+
+tradeGroup.AugeScintistone = {
+    -- Status: Untested. Trade all 7, then QT2 auto-confirms "Create" (//qt2 autoconfirm to toggle)
+    NPC = {
+        {name = "Temenos Furnace"}
+    },
+    {item = "Alabaster Matter", exact = 1, group = "Auge Scintistone"},
+    {item = "Murky Matter", exact = 1, group = "Auge Scintistone"},
+    {item = "Shard of Hope", exact = 1, group = "Auge Scintistone"},
+    {item = "Shard of Trust", exact = 1, group = "Auge Scintistone"},
+    {item = "Shard of Bravery", exact = 1, group = "Auge Scintistone"},
+    {item = "Shard of Justice", exact = 1, group = "Auge Scintistone"},
+    {item = "Shard of Mercy", exact = 1, group = "Auge Scintistone"}
 }
 
 tradeGroup.JSECape = {

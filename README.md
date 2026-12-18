@@ -3,7 +3,7 @@
 A Windower addon for Final Fantasy XI that automates repetitive NPC trades.
 
 **Author:** Valok@Asura  
-**Version:** 1.2.1  
+**Version:** 1.3.0  
 **Dependencies:** Requires the **TradeNPC** addon to be loaded. The `pull` options also require **Itemizer**.
 
 ## Installation
@@ -27,7 +27,7 @@ A Windower addon for Final Fantasy XI that automates repetitive NPC trades.
 | `//qt2 loop [#]` | Repeat trading a specific number of times |
 | `//qt2 loop pull` | Loop and pull items from satchel/sack/case as needed |
 | `//qt2 pull` | Pull items from storage for a single trade |
-| `//qt2 autoconfirm` | Toggle auto-confirm for A.M.A.N. Reclaimer trades |
+| `//qt2 autoconfirm` | Toggle auto-confirm for A.M.A.N. Reclaimer and Temenos Furnace trades |
 | `//qt2 alert` | Toggle the Abyssea ??? spawn alert (chat message, plus `alert.wav` from the qt2 folder if present) |
 | `//qt2 ex` | Toggle example mode (shows commands without executing) |
 | `//qt2 xyz` | Copy targeted NPC's coordinates to clipboard |
@@ -42,6 +42,7 @@ A Windower addon for Final Fantasy XI that automates repetitive NPC trades.
 ## Supported Content
 
 - **A.M.A.N. Reclaimer** — JSE Capes (with auto-confirm)
+- **Temenos Furnace** — Auge Scintistone (Alabaster Matter, Murky Matter and one of each shard; with auto-confirm)
 - **Domain Invasion** — Refractive Crystals
 - **Geas Fete** — Pop items for Escha/Reisenjima NMs
 - **Abyssea** — NM pop items and Sturdy Pyxis (Forbidden Keys)
@@ -60,6 +61,13 @@ When QT2 trades JSE capes to the A.M.A.N. Reclaimer, the addon will automaticall
 - Only fires on prompts following a trade QT2 sent itself (manual trades are left alone)
 - Re-targets the NPC only while looping
 - Toggle with `//qt2 autoconfirm`
+
+## Temenos Furnace (Auge Scintistone)
+
+Target the Temenos Furnace and use `//qt2` (one stone) or `//qt2 loop` (as many complete sets as you carry).
+QT2 trades Alabaster Matter, Murky Matter and one each of the Shards of Hope, Trust, Bravery, Justice and Mercy,
+then answers the "Create / Do not create" menu with Create. If nothing has been obtained 4 seconds after the
+prompt, it confirms once more. Toggle with `//qt2 autoconfirm`.
 
 ## Adding New NPCs/Items
 
@@ -91,7 +99,7 @@ tradeGroup.YourGroupName = {
 At the top of the lua file:
 - `debug = true/false` — Show debug output in Windower console
 - `exampleOnly = true/false` — Test mode without actual trades
-- `autoConfirmReclaimer = true/false` — Auto-confirm Reclaimer trades
+- `autoConfirmReclaimer = true/false` — Auto-confirm Reclaimer and Temenos Furnace trades
 
 ## License
 
