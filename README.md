@@ -3,7 +3,7 @@
 A Windower addon for Final Fantasy XI that automates repetitive NPC trades.
 
 **Author:** Valok@Asura  
-**Version:** 1.4.0  
+**Version:** 1.4.1  
 **Dependencies:** Requires the **TradeNPC** addon to be loaded. The `pull` options also require **Itemizer**.
 
 ## Installation
@@ -70,8 +70,8 @@ When QT2 trades JSE capes to the A.M.A.N. Reclaimer, the addon will automaticall
 
 Stand within 6 yalms of a Sparks NPC (Isakoth, Rolandienne, Fhelm Jobeizat, Eternal Flame) or a Unity NPC
 (Igsli, Urbiolaine, Teldro-Kesdrodo, Yonolala, Nunaarl Bthtrogg) and run the command. QT2 talks to the NPC and
-answers the menu itself, so the menu never opens. It buys one Acheron Shield per conversation, or up to 99
-Prize Powder per conversation, until your inventory is full, you run out of sparks/accolades, or you hit the
+answers the menu itself, so the menu never opens. It buys one Acheron Shield per conversation, or enough Prize Powder to fill all your free inventory space in
+a single purchase (falling back to 99 at a time if the NPC refuses), until your inventory is full, you run out of sparks/accolades, or you hit the
 weekly spending limit. It then reports what you bought and what you have left. Sell the stock, come back
 and run it again.
 

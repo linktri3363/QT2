@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "1.4.0"
+_addon.version = "1.4.1"
 _addon.command = "qt2"
 
 require("tables")
@@ -297,7 +297,7 @@ function printHelp()
         "  //qt2 alert  - toggle the Abyssea ??? spawn alert",
         "  //qt2 xyz  - copy the target's coordinates to the clipboard",
         "  //qt2 shield  - buy Acheron Shields from the Sparks NPC (no menu) until inventory is full or sparks run out",
-        "  //qt2 powder  - buy Prize Powder from the Unity NPC (no menu) until inventory is full or accolades run out",
+        "  //qt2 powder  - buy Prize Powder from the Unity NPC (no menu): one purchase fills your inventory",
         "  //qt2 stop  - stop buying shields/powder",
         "  //qt2 capture  - log NPC menu packets to capture.log (for adding menu skips)",
         "  //qt2 help  - show this list"
@@ -1698,7 +1698,8 @@ local function nextPurchaseCount()
     end
 
     local spendable = math.min(shop.balance or 0, shop.limit or shop.balance or 0)
-    local count = math.min(PRIZE_POWDER_STACK, space, math.floor(spendable / POWDER_COST))
+    -- One purchase fills all free space (or spends all accolades); falls back to 99 if the NPC refuses more
+    local count = math.min(shop.powderCap or math.huge, space, math.floor(spendable / POWDER_COST))
     if count <= 0 then
         return 0, (shop.limit and shop.limit < POWDER_COST) and "Weekly accolade limit reached." or "Not enough accolades for another powder."
     end
@@ -1761,6 +1762,7 @@ local function advanceConversation()
             return
         end
         shop.pending = count
+        shop.boughtAtStart = shop.bought
         shop.steps = conversationSteps(count)
     end
 
@@ -1791,7 +1793,7 @@ function startShop(kind)
     shop.active = true
     shop.kind = kind
     shop.bought = 0
-    shop.balance, shop.limit, shop.cost, shop.stopReason = nil, nil, nil, nil
+    shop.balance, shop.limit, shop.cost, shop.stopReason, shop.powderCap = nil, nil, nil, nil, nil
     startConversation()
 end
 
@@ -1866,6 +1868,16 @@ windower.register_event("incoming chunk", function(id, data)
             end
         elseif shop.phase == "wait_exit" then
             shop.phase = "between"
+            -- A conversation that tried to buy but got nothing: shrink to 99 once, then stop
+            if shop.pending and shop.boughtAtStart == shop.bought and not shop.stopReason then
+                if shop.kind == "powder" and shop.pending > PRIZE_POWDER_STACK and not shop.powderCap then
+                    shop.powderCap = PRIZE_POWDER_STACK
+                    shopSay("NPC refused " .. shop.pending .. " at once; buying 99 at a time instead.")
+                else
+                    shop.stopReason = "The NPC didn't sell anything; stopped to be safe."
+                end
+            end
+            shop.pending = nil
             local done = shop.stopRequested or shop.stopReason
             if done then
                 shop.stopRequested = false
