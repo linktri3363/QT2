@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "1.3.1"
+_addon.version = "1.4.0"
 _addon.command = "qt2"
 
 require("tables")
@@ -172,6 +172,15 @@ windower.register_event(
             end
 
             return
+        elseif arg[1] and arg[1]:lower() == "shield" then
+            startShop("shield")
+            return
+        elseif arg[1] and arg[1]:lower() == "powder" then
+            startShop("powder")
+            return
+        elseif arg[1] and arg[1]:lower() == "stop" then
+            stopShop()
+            return
         elseif arg[1] and arg[1]:lower() == "capture" then
             captureMenus = not captureMenus
             if captureMenus then
@@ -287,6 +296,9 @@ function printHelp()
         "  //qt2 autoconfirm  - toggle auto-confirm (A.M.A.N. Reclaimer, Temenos Furnace)",
         "  //qt2 alert  - toggle the Abyssea ??? spawn alert",
         "  //qt2 xyz  - copy the target's coordinates to the clipboard",
+        "  //qt2 shield  - buy Acheron Shields from the Sparks NPC (no menu) until inventory is full or sparks run out",
+        "  //qt2 powder  - buy Prize Powder from the Unity NPC (no menu) until inventory is full or accolades run out",
+        "  //qt2 stop  - stop buying shields/powder",
         "  //qt2 capture  - log NPC menu packets to capture.log (for adding menu skips)",
         "  //qt2 help  - show this list"
     }
@@ -1552,6 +1564,332 @@ windower.register_event("outgoing chunk", function(id, data)
         logMenuPacket("outgoing", id, data)
     end
 end)
+
+--[[
+    NPC shops: //qt2 shield (Sparks -> Acheron Shield) and //qt2 powder (Unity -> Prize Powder)
+
+    Buys without opening the NPC's menu: QT2 talks to the NPC, answers the menu itself and hides it.
+    One purchase per conversation, repeated until inventory is full or sparks/accolades run out.
+    Menu values come from a capture at Isakoth/Igsli (Bastok Markets). Menu IDs are read live,
+    so the same values are used for the NPCs in the other towns.
+]]
+local shop = {
+    active = false,
+    kind = nil,        -- "shield" or "powder"
+    npc = nil,         -- mob table of the NPC
+    menuId = 0,
+    zone = 0,
+    step = 0,          -- index into the current conversation's steps
+    phase = "idle",    -- idle, wait_menu, wait_update, wait_release, wait_exit
+    bought = 0,
+    balance = nil,     -- sparks or accolades
+    limit = nil,       -- weekly spending limit left
+    cost = nil,
+    lastPacket = 0,
+}
+
+local SHOP_NPCS = {
+    shield = {"Isakoth", "Rolandienne", "Fhelm Jobeizat", "Eternal Flame"},
+    powder = {"Igsli", "Urbiolaine", "Teldro-Kesdrodo", "Yonolala", "Nunaarl Bthtrogg"},
+}
+local PRIZE_POWDER_ID = 5945
+local PRIZE_POWDER_STACK = 99
+local PRIZE_POWDER_MENU_INDEX = 12
+local SHIELD_OPTION, SHIELD_OPTION_HIGH = 9, 41 -- Acheron Shield in the Sparks menu
+local SHIELD_COST_ESTIMATE = 2755 -- From the capture; replaced by the real cost after the first purchase
+local POWDER_COST = 10
+
+local function u32(data, offset) -- little-endian uint32 at a 0-based offset of the raw packet
+    local a, b, c, d = data:byte(offset + 1, offset + 4)
+    return a + b * 256 + c * 65536 + d * 16777216
+end
+
+local function shopSay(message)
+    windower.add_to_chat(chatColor, _addon.name .. ": " .. message)
+end
+
+local function findShopNPC(kind)
+    local names = {}
+    for _, name in ipairs(SHOP_NPCS[kind]) do
+        names[name] = true
+    end
+
+    local target = windower.ffxi.get_mob_by_target("t")
+    if target and names[target.name] and math.sqrt(target.distance) <= 6 then
+        return target
+    end
+
+    for _, mob in pairs(windower.ffxi.get_mob_array()) do
+        if names[mob.name] and mob.valid_target and math.sqrt(mob.distance) <= 6 then
+            return mob
+        end
+    end
+end
+
+local function inventorySpace(kind)
+    local bag = windower.ffxi.get_bag_info("inventory")
+    local free = bag.max - bag.count
+    if kind == "shield" then
+        return free
+    end
+
+    local room = free * PRIZE_POWDER_STACK
+    for _, item in ipairs(windower.ffxi.get_items("inventory")) do
+        if type(item) == "table" and item.id == PRIZE_POWDER_ID and item.count < PRIZE_POWDER_STACK then
+            room = room + (PRIZE_POWDER_STACK - item.count)
+        end
+    end
+    return room
+end
+
+local function sendChoice(option, high, automated)
+    packets.inject(packets.new("outgoing", 0x05B, {
+        ["Target"] = shop.npc.id,
+        ["Target Index"] = shop.npc.index,
+        ["Option Index"] = option,
+        ["_unknown1"] = high,
+        ["Automated Message"] = automated,
+        ["_unknown2"] = 0,
+        ["Zone"] = shop.zone,
+        ["Menu ID"] = shop.menuId,
+    }))
+    shop.lastPacket = os.clock()
+end
+
+local function sendExit()
+    shop.phase = "wait_exit"
+    sendChoice(0, 16384, false)
+end
+
+local function finishShop(reason)
+    local itemName = shop.kind == "shield" and "Acheron Shield" or "Prize Powder"
+    local currency = shop.kind == "shield" and "sparks" or "accolades"
+    local summary = "Bought " .. shop.bought .. " " .. itemName .. (shop.bought == 1 and "" or "s")
+    if shop.balance then
+        summary = summary .. ". " .. currency:gsub("^%l", string.upper) .. " left: " .. shop.balance
+        if shop.limit then
+            summary = summary .. " (weekly limit left: " .. shop.limit .. ")"
+        end
+    end
+    if reason then
+        summary = summary .. ". " .. reason
+    end
+    shopSay(summary)
+    shop.active = false
+    shop.phase = "idle"
+end
+
+-- How many to buy in the next conversation (0 = done)
+local function nextPurchaseCount()
+    local space = inventorySpace(shop.kind)
+    if space <= 0 then
+        return 0, "Inventory full."
+    end
+
+    if shop.kind == "shield" then
+        local cost = shop.cost or SHIELD_COST_ESTIMATE
+        if shop.balance and shop.balance < cost then
+            return 0, "Not enough sparks for another shield."
+        end
+        if shop.limit and shop.limit < cost then
+            return 0, "Weekly sparks limit reached."
+        end
+        return 1
+    end
+
+    local spendable = math.min(shop.balance or 0, shop.limit or shop.balance or 0)
+    local count = math.min(PRIZE_POWDER_STACK, space, math.floor(spendable / POWDER_COST))
+    if count <= 0 then
+        return 0, (shop.limit and shop.limit < POWDER_COST) and "Weekly accolade limit reached." or "Not enough accolades for another powder."
+    end
+    return count
+end
+
+local function startConversation()
+    if not shop.active then
+        return
+    end
+    if shop.stopRequested then
+        shop.stopRequested = false
+        finishShop(shop.stopReason)
+        return
+    end
+    if shop.balance then -- Known from the last conversation: don't talk to the NPC just to find out we're done
+        local count, reason = nextPurchaseCount()
+        if count == 0 then
+            finishShop(reason)
+            return
+        end
+    end
+    local npc = findShopNPC(shop.kind)
+    if not npc then
+        finishShop("Moved away from the NPC.")
+        return
+    end
+    shop.npc = npc
+    shop.menuId = 0
+    shop.step = 0
+    shop.phase = "wait_menu"
+    shop.lastPacket = os.clock()
+    packets.inject(packets.new("outgoing", 0x01A, {
+        ["Target"] = npc.id,
+        ["Target Index"] = npc.index,
+        ["Category"] = 0,
+        ["Param"] = 0,
+    }))
+end
+
+-- Steps for one conversation. Each returns option, high bits; all are automated choices.
+local function conversationSteps(count)
+    if shop.kind == "shield" then
+        return {{SHIELD_OPTION, SHIELD_OPTION_HIGH}}
+    end
+    local idx = PRIZE_POWDER_MENU_INDEX
+    return {
+        {10, 0},                                            -- open the Unity shop
+        {idx * 32 + 3, 0},                                  -- choose Prize Powder
+        {(count % 8) * 8192 + idx * 32 + 4, math.floor(count / 8)}, -- quantity
+    }
+end
+
+local function advanceConversation()
+    if shop.step == 0 then
+        local count, reason = nextPurchaseCount()
+        if count == 0 then
+            shop.stopReason = reason
+            sendExit()
+            return
+        end
+        shop.pending = count
+        shop.steps = conversationSteps(count)
+    end
+
+    shop.step = shop.step + 1
+    local step = shop.steps[shop.step]
+    if step then
+        shop.phase = "wait_update"
+        sendChoice(step[1], step[2], true)
+    else
+        sendExit()
+    end
+end
+
+function startShop(kind)
+    if shop.active then
+        shopSay("Already buying. //qt2 stop to cancel.")
+        return
+    end
+    local npc = findShopNPC(kind)
+    if not npc then
+        shopSay("Stand next to a " .. (kind == "shield" and "Sparks" or "Unity") .. " NPC (" .. table.concat(SHOP_NPCS[kind], ", ") .. ").")
+        return
+    end
+    if inventorySpace(kind) <= 0 then
+        shopSay("Inventory full.")
+        return
+    end
+    shop.active = true
+    shop.kind = kind
+    shop.bought = 0
+    shop.balance, shop.limit, shop.cost, shop.stopReason = nil, nil, nil, nil
+    startConversation()
+end
+
+function stopShop()
+    if shop.active then
+        shop.stopReason = "Stopped."
+        shop.stopRequested = true
+    end
+end
+
+windower.register_event("incoming chunk", function(id, data)
+    if not shop.active or shop.phase == "idle" then
+        return
+    end
+
+    -- Hide the menu and the event lock while QT2 handles the conversation
+    if id == 0x037 then
+        return shop.phase ~= "between"
+    end
+
+    if (id == 0x034 or id == 0x032) and shop.phase == "wait_menu" then
+        if u32(data, 4) ~= shop.npc.id then
+            return
+        end
+        shop.menuId = data:byte(0x2C + 1) + data:byte(0x2D + 1) * 256
+        shop.zone = data:byte(0x2A + 1) + data:byte(0x2B + 1) * 256
+        if id == 0x034 then
+            if shop.kind == "shield" then
+                shop.balance, shop.limit = u32(data, 0x0C), u32(data, 0x1C)
+            else
+                shop.balance = u32(data, 0x10)
+            end
+        end
+        if shop.stopRequested then
+            sendExit()
+        else
+            advanceConversation()
+        end
+        return true
+    end
+
+    if id == 0x05C and shop.phase == "wait_update" then
+        if shop.kind == "shield" then
+            local before = shop.balance
+            shop.balance, shop.limit = u32(data, 0x04), u32(data, 0x18)
+            if before and before > shop.balance then
+                shop.cost = before - shop.balance
+                shop.bought = shop.bought + 1
+            end
+        else
+            local option = shop.steps[shop.step][1] % 8192
+            if shop.step == 1 then
+                shop.limit = u32(data, 0x10)
+            elseif option == PRIZE_POWDER_MENU_INDEX * 32 + 4 then
+                local before = shop.balance
+                shop.balance, shop.limit = u32(data, 0x0C), u32(data, 0x10)
+                if before and before > shop.balance then
+                    shop.bought = shop.bought + math.floor((before - shop.balance) / POWDER_COST)
+                end
+            end
+        end
+        shop.phase = "wait_release"
+        return true
+    end
+
+    if id == 0x052 then
+        if shop.phase == "wait_release" or shop.phase == "wait_update" then
+            if shop.stopRequested then
+                sendExit()
+            else
+                advanceConversation()
+            end
+        elseif shop.phase == "wait_exit" then
+            shop.phase = "between"
+            local done = shop.stopRequested or shop.stopReason
+            if done then
+                shop.stopRequested = false
+                finishShop(shop.stopReason)
+            else
+                coroutine.schedule(startConversation, 0.8)
+            end
+        end
+        return true
+    end
+end)
+
+-- Safety net: if the NPC stops answering, close the menu and stop
+windower.register_event("prerender", function()
+    if shop.active and shop.phase ~= "between" and shop.phase ~= "idle" and os.clock() - shop.lastPacket > 5 then
+        if shop.phase ~= "wait_exit" and shop.npc and shop.menuId ~= 0 then
+            shop.stopReason = "The NPC stopped responding; stopped to be safe."
+            sendExit()
+        else
+            finishShop("The NPC stopped responding; stopped to be safe. If you can't move, zone or talk to the NPC once.")
+        end
+    end
+end)
+
 
 -- Auto-confirm prompts that follow a trade QT2 itself sent (within 10 seconds).
 -- Each key press sequence is "up, enter": moves the cursor from the default

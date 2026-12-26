@@ -3,7 +3,7 @@
 A Windower addon for Final Fantasy XI that automates repetitive NPC trades.
 
 **Author:** Valok@Asura  
-**Version:** 1.3.1  
+**Version:** 1.4.0  
 **Dependencies:** Requires the **TradeNPC** addon to be loaded. The `pull` options also require **Itemizer**.
 
 ## Installation
@@ -31,6 +31,9 @@ A Windower addon for Final Fantasy XI that automates repetitive NPC trades.
 | `//qt2 alert` | Toggle the Abyssea ??? spawn alert (chat message, plus `alert.wav` from the qt2 folder if present) |
 | `//qt2 ex` | Toggle example mode (shows commands without executing) |
 | `//qt2 xyz` | Copy targeted NPC's coordinates to clipboard |
+| `//qt2 shield` | Buy Acheron Shields from the Sparks NPC without opening the menu, until inventory is full or sparks run out |
+| `//qt2 powder` | Buy Prize Powder from the Unity NPC without opening the menu, until inventory is full or accolades run out |
+| `//qt2 stop` | Stop buying shields/powder |
 | `//qt2 capture` | Toggle logging of NPC menu packets to `capture.log` (used to add menu skips) |
 | `//qt2 spam [item]` | Repeatedly use an item (e.g., Forbidden Keys) |
 
@@ -62,6 +65,18 @@ When QT2 trades JSE capes to the A.M.A.N. Reclaimer, the addon will automaticall
 - Only fires on prompts following a trade QT2 sent itself (manual trades are left alone)
 - Re-targets the NPC only while looping
 - Toggle with `//qt2 autoconfirm`
+
+## Sparks and Unity shops (`//qt2 shield`, `//qt2 powder`)
+
+Stand within 6 yalms of a Sparks NPC (Isakoth, Rolandienne, Fhelm Jobeizat, Eternal Flame) or a Unity NPC
+(Igsli, Urbiolaine, Teldro-Kesdrodo, Yonolala, Nunaarl Bthtrogg) and run the command. QT2 talks to the NPC and
+answers the menu itself, so the menu never opens. It buys one Acheron Shield per conversation, or up to 99
+Prize Powder per conversation, until your inventory is full, you run out of sparks/accolades, or you hit the
+weekly spending limit. It then reports what you bought and what you have left. Sell the stock, come back
+and run it again.
+
+If the NPC stops answering for 5 seconds, QT2 closes the conversation and stops. If you ever can't move
+afterwards, zone or talk to the NPC once.
 
 ## Temenos Furnace (Auge Scintistone)
 
