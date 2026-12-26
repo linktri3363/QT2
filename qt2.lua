@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "1.4.1"
+_addon.version = "1.4.2"
 _addon.command = "qt2"
 
 require("tables")
@@ -1627,7 +1627,7 @@ local function findShopNPC(kind)
 end
 
 local function inventorySpace(kind)
-    local bag = windower.ffxi.get_bag_info("inventory")
+    local bag = windower.ffxi.get_bag_info(0) -- 0 = inventory (this call takes the bag number)
     local free = bag.max - bag.count
     if kind == "shield" then
         return free
