@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "1.4.3"
+_addon.version = "1.5.0"
 _addon.command = "qt2"
 
 require("tables")
@@ -37,13 +37,45 @@ ownedKeyItems = {}
 ownedGeasFeteKeyItems = {}
 tribulensOrRadialensFound = false
 
+-- Trades that can give any one of several key items (picked in the NPC's menu).
+-- An item tagged keyItemPool = "<name>" is skipped once every key item in the pool is owned.
+KEY_ITEM_POOLS = {
+    ReisenjimaT1 = {
+        "Belphegor's Crown", "Crom Dubh's Helm", "Dazzling Dolores's Vine", "Golden Kist's Key",
+        "Kabandha's Wing", "Mauve-wristed Gomberry's Knife", "Oryx's Plumage", "Sabotender Royal's Needle",
+        "Sang Buaya's Tusk", "Selkit's Pincer", "Taelmoth's Staff", "Zduhac's Talon"
+    }
+}
+
+function ownsKeyItem(name)
+    for i = 1, #ownedGeasFeteKeyItems do
+        if ownedGeasFeteKeyItems[i].name:lower() == name:lower() then
+            return true
+        end
+    end
+    return false
+end
+
+function keyItemPoolComplete(poolName)
+    local pool = KEY_ITEM_POOLS[poolName]
+    if not pool then
+        return false
+    end
+    for _, name in ipairs(pool) do
+        if not ownsKeyItem(name) then
+            return false
+        end
+    end
+    return true
+end
+
 tripleQuestionmarkNotificationTime = 0
 tripleQuestionmarkAlert = false -- Toggle with //qt2 alert
 alertSound = windower.addon_path .. "alert.wav" -- Optional: drop a .wav named alert.wav in the qt2 folder
 
 status_TradeExpected = false
 status_TradeInProgress = false
-autoConfirmReclaimer = true -- Auto-confirm A.M.A.N. Reclaimer and Temenos Furnace trades (//qt2 autoconfirm)
+autoConfirmReclaimer = true -- Auto-confirm A.M.A.N. Reclaimer and Temenos Furnace, auto-pick Shiftrix key items (//qt2 autoconfirm)
 
 function reset()
     status_TradeExpected = false
@@ -805,6 +837,13 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                                 end
                             end
 
+                            if tempTableInventory[itemNumber].keyItemPool and keyItemPoolComplete(tempTableInventory[itemNumber].keyItemPool) then
+                                if debug then
+                                    print("All " .. tempTableInventory[itemNumber].keyItemPool .. " key items owned. Skipping item")
+                                end
+                                break
+                            end
+
                             if
                                 tempTableInventory[itemNumber].zone and
                                     res.zones[windower.ffxi.get_info().zone].name ~= tempTableInventory[itemNumber].zone
@@ -1249,6 +1288,13 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
         coroutine.sleep(1.5)
     end
     --if debug then print(tostring(tradeCommand ~= "tradenpc"), 'and',  '(' .. tostring(not loops.requested), ' or ', tostring(loops.allowed) .. ')') end
+
+    -- A loop pass with nothing left to trade (e.g. every key item obtained): end the loop and say so
+    if tradeCommand == "tradenpc" and loops.allowed and loops.current > 0 then
+        windower.add_to_chat(chatColor, _addon.name .. ": Loop finished after " .. loops.current .. " trade" .. (loops.current == 1 and "" or "s") .. ": nothing left to trade (all key items obtained?)")
+        reset()
+        return
+    end
 
     if tradeCommand ~= "tradenpc" and (not loops.requested or loops.allowed) then
         --if debug or exampleOnly then print(_addon.name .. ": " .. inventoryItems .. ((inventoryItems == 1) and " item" or " items") .. " in " .. inventoryStacks .. ((inventoryStacks == 1) and " stack" or " stacks") .. " found in inventory") end
@@ -1926,6 +1972,44 @@ end)
 local confirmKeys = "setkey up down; wait 0.1; setkey up up; wait 0.1; setkey enter down; wait 0.1; setkey enter up"
 local furnaceObtained = false
 
+-- Geas Fete NPCs whose post-trade menu QT2 answers: down one, Enter = first key item you don't have yet
+local AUTO_SELECT_KEY_ITEM = {["Shiftrix"] = true}
+local selectKeys = "setkey down down; wait 0.1; setkey down up; wait 0.3; setkey enter down; wait 0.1; setkey enter up"
+local keyItemObtained = false
+local keyItemMenuTrade = nil -- textSkipTimer value of the trade whose menu was answered
+
+windower.register_event("incoming chunk", function(id, data)
+    if (id ~= 0x034 and id ~= 0x032) or not autoConfirmReclaimer then
+        return
+    end
+    if not AUTO_SELECT_KEY_ITEM[currentTradeTargetName] or os.time() - textSkipTimer > 10 or keyItemMenuTrade == textSkipTimer then
+        return
+    end
+    local a, b, c, d = data:byte(5, 8)
+    local npcId = a + b * 256 + c * 65536 + d * 16777216
+    local target = windower.ffxi.get_mob_by_target("t")
+    if not target or target.id ~= npcId then
+        return
+    end
+
+    keyItemMenuTrade = textSkipTimer
+    keyItemObtained = false
+    if debug then
+        print(currentTradeTargetName .. " key item menu detected")
+    end
+    coroutine.schedule(function()
+        windower.send_command(selectKeys)
+    end, 1.0)
+    coroutine.schedule(function()
+        if not keyItemObtained and status_TradeInProgress then
+            if debug then
+                print("No key item yet, selecting again")
+            end
+            windower.send_command(selectKeys)
+        end
+    end, 4.0)
+end)
+
 local function retargetIfLooping()
     if loops.allowed then
         coroutine.schedule(function()
@@ -1939,6 +2023,10 @@ windower.register_event(
     function(original, modified, mode)
         if not autoConfirmReclaimer or os.time() - textSkipTimer > 10 then
             return
+        end
+
+        if original:find("Obtained key item") then
+            keyItemObtained = true
         end
 
         -- A.M.A.N. Reclaimer: "Would you like ... reclamation marks?"
@@ -2492,15 +2580,15 @@ tradeGroup.GeasFeteReisenjima = {
     [36] = {item = "Tryl-Wuj's grand coffer", unique = true, exact = 2, keyItem = "Sarsaok's Hoard"},
     [37] = {item = "Ymmr-Ulvid's grand coffer", unique = true, exact = 2, keyItem = "Strophadia's Pearl"},
     -- Tier 1 (BG-Wiki): any one of these; pick the NM in Shiftrix's menu
-    [38] = {item = "Behem. Leather", unique = true, exact = 1},
-    [39] = {item = "Bladefish", unique = true, exact = 1},
-    [40] = {item = "Turtle Soup", unique = true, exact = 1},
-    [41] = {item = "Ancient Lumber", unique = true, exact = 2},
+    [38] = {item = "Behem. Leather", unique = true, exact = 1, keyItemPool = "ReisenjimaT1"},
+    [39] = {item = "Bladefish", unique = true, exact = 1, keyItemPool = "ReisenjimaT1"},
+    [40] = {item = "Turtle Soup", unique = true, exact = 1, keyItemPool = "ReisenjimaT1"},
+    [41] = {item = "Ancient Lumber", unique = true, exact = 2, keyItemPool = "ReisenjimaT1"},
     -- Gear: only traded when named, e.g. //qt2 gold obi (never by a plain //qt2)
-    [42] = {item = "Demon's Knife", unique = true, exact = 1, explicitOnly = true},
-    [43] = {item = "Gold Bangles", unique = true, exact = 1, explicitOnly = true},
-    [44] = {item = "Gold Obi", unique = true, exact = 1, explicitOnly = true},
-    [45] = {item = "Darksteel Buckler", unique = true, exact = 1, explicitOnly = true}
+    [42] = {item = "Demon's Knife", unique = true, exact = 1, explicitOnly = true, keyItemPool = "ReisenjimaT1"},
+    [43] = {item = "Gold Bangles", unique = true, exact = 1, explicitOnly = true, keyItemPool = "ReisenjimaT1"},
+    [44] = {item = "Gold Obi", unique = true, exact = 1, explicitOnly = true, keyItemPool = "ReisenjimaT1"},
+    [45] = {item = "Darksteel Buckler", unique = true, exact = 1, explicitOnly = true, keyItemPool = "ReisenjimaT1"}
 }
 
 tradeGroup.TreasureCoffer = {

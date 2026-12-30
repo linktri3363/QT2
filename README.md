@@ -3,7 +3,7 @@
 A Windower addon for Final Fantasy XI that automates repetitive NPC trades.
 
 **Author:** Valok@Asura  
-**Version:** 1.4.3  
+**Version:** 1.5.0  
 **Dependencies:** Requires the **TradeNPC** addon to be loaded. The `pull` options also require **Itemizer**.
 
 ## Installation
@@ -27,7 +27,7 @@ A Windower addon for Final Fantasy XI that automates repetitive NPC trades.
 | `//qt2 loop [#]` | Repeat trading a specific number of times |
 | `//qt2 loop pull` | Loop and pull items from satchel/sack/case as needed |
 | `//qt2 pull` | Pull items from storage for a single trade |
-| `//qt2 autoconfirm` | Toggle auto-confirm for A.M.A.N. Reclaimer and Temenos Furnace trades |
+| `//qt2 autoconfirm` | Toggle auto-confirm for A.M.A.N. Reclaimer and Temenos Furnace trades, and the Shiftrix key item pick |
 | `//qt2 alert` | Toggle the Abyssea ??? spawn alert (chat message, plus `alert.wav` from the qt2 folder if present) |
 | `//qt2 ex` | Toggle example mode (shows commands without executing) |
 | `//qt2 xyz` | Copy targeted NPC's coordinates to clipboard |
@@ -48,7 +48,7 @@ A Windower addon for Final Fantasy XI that automates repetitive NPC trades.
 - **A.M.A.N. Reclaimer** — JSE Capes (with auto-confirm)
 - **Temenos Furnace** — Auge Scintistone (Alabaster Matter, Murky Matter and one of each shard; with auto-confirm)
 - **Domain Invasion** — Refractive Crystals
-- **Geas Fete** — Pop items for Escha/Reisenjima NMs. Reisenjima (Shiftrix) covers Tier 1, Tier 2 coffers, Tier 3 and all seven HELM NMs; the Tier 1 gear pops (Darksteel Buckler, Gold Obi, Gold Bangles, Demon's Knife) are only traded when named, e.g. `//qt2 gold obi`
+- **Geas Fete** — Pop items for Escha/Reisenjima NMs. Reisenjima (Shiftrix) covers Tier 1, Tier 2 coffers, Tier 3 and all seven HELM NMs; the Tier 1 gear pops (Darksteel Buckler, Gold Obi, Gold Bangles, Demon's Knife) are only traded when named, e.g. `//qt2 gold obi`. After each trade QT2 picks the first key item you don't have yet (down one, Enter). `//qt2 loop` keeps going until every key item those items can give is owned, then stops and says so
 - **Abyssea** — NM pop items and Sturdy Pyxis (Forbidden Keys)
 - **Trust Ciphers** — Gondebaud and other cipher NPCs
 - **Mog Garden** — Mineral Vein, Arboreal Grove
@@ -108,6 +108,7 @@ tradeGroup.YourGroupName = {
 | `exact = 5` | Trade exactly this quantity |
 | `group = "Name"` | Group items that must be traded together |
 | `keyItem = "KI Name"` | Skip if key item already owned (Geas Fete) |
+| `keyItemPool = "Name"` | Item can give any key item in `KEY_ITEM_POOLS[Name]`; skipped once all are owned |
 | `explicitOnly = true` | Only trade when named in the command (`//qt2 gold obi`), never with a plain `//qt2` |
 | `zone = "Zone Name"` | Only match NPC in this zone |
 
