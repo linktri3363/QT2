@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "1.8.0"
+_addon.version = "1.8.1"
 _addon.command = "qt2"
 
 require("tables")
@@ -18,6 +18,7 @@ textSkipTimer = 5
 chatColor = 50 -- 8 pink, 21 gray, 28 light red, 50 yellow, 63 light yellow
 
 maxTradeDistance = 5.5
+tradeNPCSearchDistance = 25 -- How far to look for an NPC QT2 trades with (so a closer non-trade NPC isn't picked)
 
 frameTime = 0
 player = {}
@@ -604,7 +605,7 @@ function verifyNPCAndGetTrades() -- Check the currently target, or target the ne
 
     -- While looping, stay on the loop's NPC: re-target it by name instead of the nearest NPC
     if loops.allowed and loops.npcName and fakeNPC == "" and (not target or target.name ~= loops.npcName) then
-        if targetMobByName(loops.npcName, maxTradeDistance) then
+        if targetMobByName(loops.npcName, tradeNPCSearchDistance) then
             coroutine.sleep(0.5)
             target = windower.ffxi.get_mob_by_target("t")
         end
@@ -616,7 +617,7 @@ function verifyNPCAndGetTrades() -- Check the currently target, or target the ne
     end
 
     -- Not targeting an NPC QT2 trades with: target the nearest one it does (e.g. Shiftrix, not the Register of Deeds next to it)
-    if fakeNPC == "" and (not target or not isKnownTradeTarget(target.name)) and targetNearestTradeNPC(maxTradeDistance) then
+    if fakeNPC == "" and (not target or not isKnownTradeTarget(target.name)) and targetNearestTradeNPC(tradeNPCSearchDistance) then
         coroutine.sleep(0.5)
         target = windower.ffxi.get_mob_by_target("t")
     end
@@ -721,7 +722,7 @@ function verifyNPCAndGetTrades() -- Check the currently target, or target the ne
             if debug then
                 print(_addon.name .. ": " .. target.name .. " is too far away")
             end
-            windower.add_to_chat(chatColor, _addon.name .. ": " .. target.name .. " is too far away")
+            windower.add_to_chat(chatColor, _addon.name .. ": " .. target.name .. " is too far away (" .. string.format("%.1f", target.distance:sqrt()) .. " yalms; trades need " .. maxTradeDistance .. "). Move closer and try again.")
             reset()
             return
         end
@@ -2188,7 +2189,7 @@ end)
 local function retargetIfLooping()
     if loops.allowed then
         coroutine.schedule(function()
-            if not targetMobByName(loops.npcName or currentTradeTargetName, maxTradeDistance) then
+            if not targetMobByName(loops.npcName or currentTradeTargetName, tradeNPCSearchDistance) then
                 windower.send_command("input /targetnpc")
             end
         end, 0.5)
