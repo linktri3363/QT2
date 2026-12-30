@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "1.8.2"
+_addon.version = "1.8.3"
 _addon.command = "qt2"
 
 require("tables")
@@ -606,8 +606,11 @@ function verifyNPCAndGetTrades() -- Check the currently target, or target the ne
     -- While looping, stay on the loop's NPC: re-target it by name instead of the nearest NPC
     if loops.allowed and loops.npcName and fakeNPC == "" and (not target or target.name ~= loops.npcName) then
         -- Right after an NPC menu closes the game can ignore a new target for a moment: retry a few times
-        for attempt = 1, 5 do
-            if not targetMobByName(loops.npcName, tradeNPCSearchDistance) and attempt == 5 then
+        -- Alternate the target packet with the game's own /target <name> command
+        for attempt = 1, 6 do
+            if attempt % 2 == 0 then
+                windower.send_command('input /target "' .. loops.npcName .. '"')
+            elseif not targetMobByName(loops.npcName, tradeNPCSearchDistance) and attempt == 5 then
                 windower.send_command("input /targetnpc") -- Last resort; accepted only if it lands on the loop's NPC
             end
             coroutine.sleep(0.6)
