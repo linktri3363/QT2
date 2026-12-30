@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "1.5.0"
+_addon.version = "1.6.0"
 _addon.command = "qt2"
 
 require("tables")
@@ -36,6 +36,7 @@ lastTradeTargetName = ""
 ownedKeyItems = {}
 ownedGeasFeteKeyItems = {}
 tribulensOrRadialensFound = false
+lastTradeKeyItemPool = nil -- keyItemPool of the last item QT2 traded (for the key item menu skip)
 
 -- Trades that can give any one of several key items (picked in the NPC's menu).
 -- An item tagged keyItemPool = "<name>" is skipped once every key item in the pool is owned.
@@ -907,6 +908,7 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
     local tradeSlotsAvailable = 8
     local inventoryStacks = 0
     local tradeCommand = "tradenpc"
+    local tradePool = nil -- keyItemPool of the item being traded, for the menu skip
     local commandComplete = false
     local groupReady = true
     local keyItemOwned = false
@@ -1149,6 +1151,7 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                                 tradeCommand =
                                     tradeCommand ..
                                     " " .. currentItemsAccountedFor .. ' "' .. tempTableInventory[i].item .. '"'
+                                tradePool = tempTableInventory[i].keyItemPool
                                 loops.uniqueTrades = loops.uniqueTrades + 1
                                 uniqueTradeAccountedFor = true
                                 if debug then
@@ -1173,6 +1176,7 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                                         tradeCommand ..
                                         " " .. currentItemsAccountedFor .. ' "' .. tempTableInventory[i].item .. '"'
                                     totalItemsInTrade = totalItemsInTrade + currentItemsAccountedFor
+                                    tradePool = tradePool or tempTableInventory[i].keyItemPool
 
                                     if tempTableInventory[i].unique then -- Skip everything else if this trade is unique
                                         commandComplete = true
@@ -1329,6 +1333,7 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
             end
 
             status_TradeExpected = true
+            lastTradeKeyItemPool = tradePool
             windower.send_command(tradeCommand)
         end
 
@@ -1978,6 +1983,62 @@ local selectKeys = "setkey down down; wait 0.1; setkey down up; wait 0.3; setkey
 local keyItemObtained = false
 local keyItemMenuTrade = nil -- textSkipTimer value of the trade whose menu was answered
 
+-- Key item menus QT2 answers directly (no menu shown). From captures at Shiftrix (menu 9702):
+-- the NPC's menu packet carries a bitmask of key items already owned at offset 0x10, one bit per
+-- slot, and choosing slot n is option (n + 1) * 256. QT2 picks the lowest slot not yet owned.
+local KEY_ITEM_MENUS = {
+    ReisenjimaT1 = {npc = "Shiftrix", slots = 12},
+}
+
+local function u32le(data, offset)
+    local a, b, c, d = data:byte(offset + 1, offset + 4)
+    return a + b * 256 + c * 65536 + d * 16777216
+end
+
+-- Returns true if the menu was answered (and should be hidden)
+local function answerKeyItemMenu(data, target)
+    local layout = lastTradeKeyItemPool and KEY_ITEM_MENUS[lastTradeKeyItemPool]
+    if not layout or layout.npc ~= currentTradeTargetName then
+        return false
+    end
+    local owned = u32le(data, 0x10)
+    local slot = nil
+    for n = 0, layout.slots - 1 do
+        if math.floor(owned / 2 ^ n) % 2 == 0 then
+            slot = n
+            break
+        end
+    end
+    if not slot then
+        return false -- Nothing left to pick: show the menu so you can decide
+    end
+    local menuId = data:byte(0x2C + 1) + data:byte(0x2D + 1) * 256
+    local zone = data:byte(0x2A + 1) + data:byte(0x2B + 1) * 256
+    packets.inject(packets.new("outgoing", 0x05B, {
+        ["Target"] = target.id,
+        ["Target Index"] = target.index,
+        ["Option Index"] = (slot + 1) * 256,
+        ["_unknown1"] = 0,
+        ["Automated Message"] = false,
+        ["_unknown2"] = 0,
+        ["Zone"] = zone,
+        ["Menu ID"] = menuId,
+    }))
+    if debug then
+        print("Key item menu answered: slot " .. slot)
+    end
+    -- If the server doesn't release us, show the menu again so you can pick by hand
+    local menuPacket = data
+    local tradeId = textSkipTimer
+    coroutine.schedule(function()
+        if not keyItemObtained and status_TradeInProgress and textSkipTimer == tradeId then
+            windower.add_to_chat(chatColor, _addon.name .. ": No key item received; showing the menu so you can pick.")
+            windower.packets.inject_incoming(0x034, menuPacket)
+        end
+    end, 5.0)
+    return true
+end
+
 windower.register_event("incoming chunk", function(id, data)
     if (id ~= 0x034 and id ~= 0x032) or not autoConfirmReclaimer then
         return
@@ -1996,6 +2057,9 @@ windower.register_event("incoming chunk", function(id, data)
     keyItemObtained = false
     if debug then
         print(currentTradeTargetName .. " key item menu detected")
+    end
+    if id == 0x034 and answerKeyItemMenu(data, target) then
+        return true -- Hide the menu
     end
     coroutine.schedule(function()
         windower.send_command(selectKeys)
