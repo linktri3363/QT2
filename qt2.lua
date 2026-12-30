@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "1.6.1"
+_addon.version = "1.6.2"
 _addon.command = "qt2"
 
 require("tables")
@@ -601,6 +601,12 @@ function verifyNPCAndGetTrades() -- Check the currently target, or target the ne
             reset()
             return
         end
+    end
+
+    -- Not targeting an NPC QT2 trades with: target the nearest one it does (e.g. Shiftrix, not the Register of Deeds next to it)
+    if fakeNPC == "" and (not target or not isKnownTradeTarget(target.name)) and targetNearestTradeNPC(maxTradeDistance) then
+        coroutine.sleep(0.5)
+        target = windower.ffxi.get_mob_by_target("t")
     end
 
     if fakeNPC == "" and (not target or not (isKnownTradeTarget(target.name) or (target.is_npc and target.spawn_type == 2))) then
@@ -1509,6 +1515,19 @@ windower.register_event(
         end
     end
 )
+
+-- Target the nearest NPC that QT2 has trades for, within maxDistance yalms. Returns true if targeted.
+function targetNearestTradeNPC(maxDistance)
+    local closest
+    for _, mob in pairs(windower.ffxi.get_mob_array()) do
+        if mob.valid_target and mob.distance:sqrt() <= maxDistance and isKnownTradeTarget(mob.name) then
+            if not closest or mob.distance < closest.distance then
+                closest = mob
+            end
+        end
+    end
+    return closest and targetMobByName(closest.name, maxDistance) or false
+end
 
 -- Target the nearest valid mob with this exact name within maxDistance yalms. Returns true if targeted.
 function targetMobByName(name, maxDistance)
