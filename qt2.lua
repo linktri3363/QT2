@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "1.6.4"
+_addon.version = "1.7.0"
 _addon.command = "qt2"
 
 require("tables")
@@ -41,6 +41,11 @@ lastTradeKeyItemPool = nil -- keyItemPool of the last item QT2 traded (for the k
 -- Trades that can give any one of several key items (picked in the NPC's menu).
 -- An item tagged keyItemPool = "<name>" is skipped once every key item in the pool is owned.
 KEY_ITEM_POOLS = {
+    RuaunT1 = {
+        "Asida's Gel", "Bia's Glove", "Emputa's Wing", "Khon's Scepter", "Khun's Crown", "Ma's Lance",
+        "Met's Ring", "Peirithoos's Hoof", "Ruea's Stone", "Sava Savanovic's Cape", "Tenodera's Scythe",
+        "Wasserspeier's Horn"
+    },
     ReisenjimaT1 = {
         "Belphegor's Crown", "Crom Dubh's Helm", "Dazzling Dolores's Vine", "Golden Kist's Key",
         "Kabandha's Wing", "Mauve-wristed Gomberry's Knife", "Oryx's Plumage", "Sabotender Royal's Needle",
@@ -2645,7 +2650,7 @@ tradeGroup.GeasFeteRuann = {
     NPC = {
         {name = "Dremi"}
     },
-    -- Tier 4
+    -- Ark Angels (BG-Wiki)
     [1] = {item = "Parchment", exact = 1, group = "Ark Angel EV", keyItem = "Ark Angel EV's Sash"},
     [2] = {item = "Illuminink", exact = 1, group = "Ark Angel EV", keyItem = "Ark Angel EV's Sash"},
     [3] = {item = "Ashen Crayfish", exact = 1, group = "Ark Angel EV", keyItem = "Ark Angel EV's Sash"},
@@ -2678,25 +2683,29 @@ tradeGroup.GeasFeteRuann = {
     [28] = {item = "Vidmapire's Claw", unique = true, exact = 5, keyItem = "Palila's Talon"},
     [29] = {item = "Centurio's Armor", unique = true, exact = 5, keyItem = "Yilan's Scale"},
     -- Tier 1
-    [30] = {item = "Bhefhel Marlin", unique = true, exact = 1},
+    -- Tier 1 (BG-Wiki): any one of these; pick the NM in Dremi's menu
+    [30] = {item = "Bhefhel Marlin", unique = true, exact = 1, keyItemPool = "RuaunT1"},
     -- Heavenly Beasts (BG-Wiki: 3 scraps each; requires having defeated the original Kirin)
     [31] = {item = "Byakko Scrap", unique = true, exact = 3, keyItem = "Byakko's Pride"},
     [32] = {item = "Genbu Scrap", unique = true, exact = 3, keyItem = "Genbu's Honor"},
     [33] = {item = "Suzaku Scrap", unique = true, exact = 3, keyItem = "Suzaku's Benefaction"},
-    [34] = {item = "Seiryu Scrap", unique = true, exact = 3}, -- TODO: add keyItem once the KI name is confirmed in game
+    [34] = {item = "Seiryu Scrap", unique = true, exact = 3, keyItem = "Seiryu's Nobility"},
     -- Kirin (BG-Wiki: 5 of each scrap). Trades before the single-scrap entries above when you hold 5+ of all four.
     [35] = {item = "Byakko Scrap", exact = 5, group = "Kirin", keyItem = "Kirin's Fervor"},
     [36] = {item = "Genbu Scrap", exact = 5, group = "Kirin", keyItem = "Kirin's Fervor"},
     [37] = {item = "Seiryu Scrap", exact = 5, group = "Kirin", keyItem = "Kirin's Fervor"},
-    [38] = {item = "Suzaku Scrap", exact = 5, group = "Kirin", keyItem = "Kirin's Fervor"}
-    --[39] = {item = "Pamama Tart", unique = true, exact = 1},
-    --[40] = {item = "Turtle Bangles", unique = true, exact = 1},
-    --[41] = {item = "Cermet Chunk", unique = true, exact = 2},
-    --[42] = {item = "Platinum Ingot", unique = true, exact = 2},
-    --[43] = {item = "Catobl. Leather", unique = true, exact = 2},
-    --[44] = {item = "Karakul Cloth", unique = true, exact = 2},
-    --[45] = {item = "Ebony Lumber", unique = true, exact = 2},
-    --[46] = {item = "Steel Ingot", unique = true, exact = 2},
+    [38] = {item = "Suzaku Scrap", exact = 5, group = "Kirin", keyItem = "Kirin's Fervor"},
+    -- More Tier 1 options (BG-Wiki)
+    [39] = {item = "Pamama Tart", unique = true, exact = 1, keyItemPool = "RuaunT1"},
+    [40] = {item = "Cermet Chunk", unique = true, exact = 2, keyItemPool = "RuaunT1"},
+    [41] = {item = "Platinum Ingot", unique = true, exact = 2, keyItemPool = "RuaunT1"},
+    [42] = {item = "Catobl. Leather", unique = true, exact = 2, keyItemPool = "RuaunT1"},
+    [43] = {item = "Karakul Cloth", unique = true, exact = 2, keyItemPool = "RuaunT1"},
+    [44] = {item = "Ebony Lumber", unique = true, exact = 2, keyItemPool = "RuaunT1"},
+    [45] = {item = "Steel Ingot", unique = true, exact = 2, keyItemPool = "RuaunT1"},
+    -- Gear: only traded when named, e.g. //qt2 turtle bangles
+    [46] = {item = "Turtle Bangles", unique = true, exact = 1, explicitOnly = true, keyItemPool = "RuaunT1"}
+    -- Warder of Courage needs the ten nazar key items, which can't be traded (talk to Dremi instead)
 }
 
 tradeGroup.GeasFeteReisenjima = {
