@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "1.7.0"
+_addon.version = "1.8.0"
 _addon.command = "qt2"
 
 require("tables")
@@ -41,6 +41,13 @@ lastTradeKeyItemPool = nil -- keyItemPool of the last item QT2 traded (for the k
 -- Trades that can give any one of several key items (picked in the NPC's menu).
 -- An item tagged keyItemPool = "<name>" is skipped once every key item in the pool is owned.
 KEY_ITEM_POOLS = {
+    ZitahT1 = {
+        "Aglaophotis Bud", "Angrboda's Necklace", "Cunnast's Talon", "Ferrodon's Scale", "Gestalt's Retina",
+        "Gulltop's Shell", "Lydia's Vine", "Revetaur's Horn", "Tangata's Wing", "Vidala's Claw", "Vyala's Prey",
+        "Wepwawet's Tooth"
+    },
+    ZitahT2Incense = {"Brittlis's Ring", "Sandy's Lasher", "Umdhlebi's Flower"},
+    ZitahT2Shell = {"Ionos's Webbing", "Kamohoalii's Fin", "Nosoi's Feather"},
     RuaunT1 = {
         "Asida's Gel", "Bia's Glove", "Emputa's Wing", "Khon's Scepter", "Khun's Crown", "Ma's Lance",
         "Met's Ring", "Peirithoos's Hoof", "Ruea's Stone", "Sava Savanovic's Cape", "Tenodera's Scythe",
@@ -2608,41 +2615,39 @@ tradeGroup.AbysseaChests = {
 }
 --]]
 tradeGroup.GeasFeteZitah = {
-    -- Status: Untested
+    -- Status: Untested (data checked against BG-Wiki and Windower resources)
     NPC = {
         {name = "Affi"}
     },
-    -- Tier 5
+    -- Tier II HELM (Wrathare). Listed first: with all three items it trades before the Tier I HELM pairs
     [1] = {item = "Ashweed", exact = 1, group = "Wrathare", keyItem = "Wrathare's Carrot"},
     [2] = {item = "Gravewood Log", exact = 1, group = "Wrathare", keyItem = "Wrathare's Carrot"},
     [3] = {item = "Duskcrawler", exact = 1, group = "Wrathare", keyItem = "Wrathare's Carrot"},
-    -- Tier 4
-    [4] = {item = "Ashweed", exact = 1, group = "Tier 4 Alpluachra, Bucca, & Puca", keyItem = "Coven's Dust"},
-    [5] = {item = "Gravewood Log", exact = 1, group = "Tier 4 Alpluachra, Bucca, & Puca", keyItem = "Coven's Dust"},
-    [6] = {item = "Duskcrawler", exact = 1, group = "Tier 4 Blazewing", keyItem = "Blazewing's Pincer"},
-    [7] = {item = "Ashweed", exact = 1, group = "Tier 4 Pazuzu", keyItem = "Pazuzu's Blade Hilt"},
-    [8] = {item = "Duskcrawler", exact = 1, group = "Tier 4 Pazuzu", keyItem = "Pazuzu's Blade Hilt"},
+    -- Tier I HELM
+    [4] = {item = "Ashweed", exact = 1, group = "Alpluachra, Bucca & Puca", keyItem = "Coven's Dust"},
+    [5] = {item = "Gravewood Log", exact = 1, group = "Alpluachra, Bucca & Puca", keyItem = "Coven's Dust"},
+    [6] = {item = "Duskcrawler", exact = 1, group = "Blazewing", keyItem = "Blazewing's Pincer"},
+    [7] = {item = "Gravewood Log", exact = 1, group = "Blazewing", keyItem = "Blazewing's Pincer"},
+    [8] = {item = "Ashweed", exact = 1, group = "Pazuzu", keyItem = "Pazuzu's Blade Hilt"},
+    [9] = {item = "Duskcrawler", exact = 1, group = "Pazuzu", keyItem = "Pazuzu's Blade Hilt"},
     -- Tier 3
-    [9] = {item = "Riftborn Boulder", unique = true, exact = 5, keyItem = "Fleetstalker's Claw"},
-    [10] = {item = "Beitetsu", unique = true, exact = 5, keyItem = "Shockmaw's Blubber"},
-    [11] = {item = "Pluton", unique = true, exact = 5, keyItem = "Urmahlullu's Armor"},
-    -- Tier 2
-    [12] = {item = "Ethereal Incense", unique = true, exact = 5, keyItem = "Brittlis's Ring"},
-    [13] = {item = "Ethereal Incense", unique = true, exact = 5, keyItem = "Sandy's Lasher"},
-    [14] = {item = "Ethereal Incense", unique = true, exact = 5, keyItem = "Umdhlebi's Flower"},
-    [15] = {item = "Ayapec's Shell", unique = true, exact = 5, keyItem = "Ionos's Webbing"},
-    [16] = {item = "Ayapec's Shell", unique = true, exact = 5, keyItem = "Kamohoalii's Fin"},
-    [17] = {item = "Ayapec's Shell", unique = true, exact = 5, keyItem = "Nosoi's Feather"},
-    -- Tier 1
-    [18] = {item = "Fish Mithkabob", unique = true, exact = 6}
-    --[19] = {item = 'Holy Sword', unique = true, exact = 1},
-    --[20] = {item = 'Flame Blade', unique = true, exact = 1},
-    --[21] = {item = 'Carapace Gorget', unique = true, exact = 1},
-    --[22] = {item = 'Gold Ingot', unique = true, exact = 2},
-    --[23] = {item = 'Buffalo Leather', unique = true, exact = 2},
-    --[24] = {item = 'Silk Cloth', unique = true, exact = 2},
-    --[25] = {item = 'Mahogany Lbr.', unique = true, exact = 3},
-    --[26] = {item = 'Darksteel Ingot', unique = true, exact = 2},
+    [10] = {item = "Riftborn Boulder", unique = true, exact = 5, keyItem = "Fleetstalker's Claw"},
+    [11] = {item = "Beitetsu", unique = true, exact = 5, keyItem = "Shockmaw's Blubber"},
+    [12] = {item = "Pluton", unique = true, exact = 5, keyItem = "Urmahlullu's Armor"},
+    -- Tier 2: each item can give one of three key items (picked in Affi's menu)
+    [13] = {item = "Ethereal Incense", unique = true, exact = 5, keyItemPool = "ZitahT2Incense"},
+    [14] = {item = "Ayapec's Shell", unique = true, exact = 5, keyItemPool = "ZitahT2Shell"},
+    -- Tier 1 (BG-Wiki): any one of these; pick the NM in Affi's menu
+    [15] = {item = "Fish Mithkabob", unique = true, exact = 6, keyItemPool = "ZitahT1"},
+    [16] = {item = "Darksteel Ingot", unique = true, exact = 2, keyItemPool = "ZitahT1"},
+    [17] = {item = "Mahogany Lbr.", unique = true, exact = 3, keyItemPool = "ZitahT1"},
+    [18] = {item = "Silk Cloth", unique = true, exact = 2, keyItemPool = "ZitahT1"},
+    [19] = {item = "Buffalo Leather", unique = true, exact = 2, keyItemPool = "ZitahT1"},
+    [20] = {item = "Gold Ingot", unique = true, exact = 2, keyItemPool = "ZitahT1"},
+    -- Gear: only traded when named, e.g. //qt2 holy sword
+    [21] = {item = "Carapace Gorget", unique = true, exact = 1, explicitOnly = true, keyItemPool = "ZitahT1"},
+    [22] = {item = "Flame Blade", unique = true, exact = 1, explicitOnly = true, keyItemPool = "ZitahT1"},
+    [23] = {item = "Holy Sword", unique = true, exact = 1, explicitOnly = true, keyItemPool = "ZitahT1"}
 }
 
 tradeGroup.GeasFeteRuann = {

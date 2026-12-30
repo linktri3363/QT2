@@ -7,7 +7,7 @@
 A Windower addon for Final Fantasy XI that automates repetitive NPC trades.
 
 **Author:** Valok@Asura  
-**Version:** 1.7.0  
+**Version:** 1.8.0  
 **Dependencies:** Requires the **TradeNPC** addon to be loaded. The `pull` options also require **Itemizer**.
 
 ## Installation
@@ -52,7 +52,7 @@ A Windower addon for Final Fantasy XI that automates repetitive NPC trades.
 - **A.M.A.N. Reclaimer** — JSE Capes (with auto-confirm)
 - **Temenos Furnace** — Auge Scintistone (Alabaster Matter, Murky Matter and one of each shard; with auto-confirm)
 - **Domain Invasion** — Refractive Crystals
-- **Geas Fete** — Pop items for Escha/Reisenjima NMs. Escha - Ru'Aun (Dremi) covers Tier 1 (Turtle Bangles only when named), Tier 2, Tier 3, the Ark Angels, the Heavenly Beasts and Kirin; Warder of Courage needs the ten nazar key items, which can't be traded. Reisenjima (Shiftrix) covers Tier 1, Tier 2 coffers, Tier 3 and all seven HELM NMs; the Tier 1 gear pops (Darksteel Buckler, Gold Obi, Gold Bangles, Demon's Knife) are only traded when named, e.g. `//qt2 gold obi`. After each trade QT2 picks the first key item you don't have yet. For Tier 1 trades the menu is hidden and answered directly; other Shiftrix trades use down one, Enter. If no key item arrives within 5 seconds of a hidden pick, QT2 shows the menu so you can choose. `//qt2 loop` keeps going until every key item those items can give is owned, then stops and says so
+- **Geas Fete** — Pop items for Escha/Reisenjima NMs. Escha - Zi'Tah (Affi) covers Tier 1 (Carapace Gorget, Flame Blade and Holy Sword only when named), Tier 2 (Ethereal Incense / Ayapec's Shell, each skipped once its three key items are owned), Tier 3, the Tier I HELM pairs and Wrathare. Escha - Ru'Aun (Dremi) covers Tier 1 (Turtle Bangles only when named), Tier 2, Tier 3, the Ark Angels, the Heavenly Beasts and Kirin; Warder of Courage needs the ten nazar key items, which can't be traded. Reisenjima (Shiftrix) covers Tier 1, Tier 2 coffers, Tier 3 and all seven HELM NMs; the Tier 1 gear pops (Darksteel Buckler, Gold Obi, Gold Bangles, Demon's Knife) are only traded when named, e.g. `//qt2 gold obi`. After each trade QT2 picks the first key item you don't have yet. For Tier 1 trades the menu is hidden and answered directly; other Shiftrix trades use down one, Enter. If no key item arrives within 5 seconds of a hidden pick, QT2 shows the menu so you can choose. `//qt2 loop` keeps going until every key item those items can give is owned, then stops and says so
 - **Abyssea** — NM pop items and Sturdy Pyxis (Forbidden Keys)
 - **Trust Ciphers** — Gondebaud and other cipher NPCs
 - **Mog Garden** — Mineral Vein, Arboreal Grove
