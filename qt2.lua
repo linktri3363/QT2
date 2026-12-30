@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "1.6.2"
+_addon.version = "1.6.3"
 _addon.command = "qt2"
 
 require("tables")
@@ -976,18 +976,30 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                     print("Group: " .. groups[i].name .. " is ready to trade")
                 end
 
-                -- Loop calculation: how many complete sets are in inventory
+                -- Loop calculation: count every complete set in inventory, not just this one.
+                -- A set with a key item can only be traded once (the key item can't be held twice).
+                -- Sets that share items may be over-counted; the loop then ends with "nothing left to trade".
                 if loops.requested and not loops.calculationComplete then
-                    local sets = math.huge
-                    for o = 1, #tempTableInventory do
-                        if tempTableInventory[o].group == groups[i].name then
-                            sets = math.min(sets, math.floor(tempTableInventory[o].count / (tempTableInventory[o].exact or 1)))
+                    local total = 0
+                    for g = 1, #groups do
+                        local sets = math.huge
+                        for o = 1, #tempTableInventory do
+                            if tempTableInventory[o].group == groups[g].name then
+                                sets = math.min(sets, math.floor(tempTableInventory[o].count / (tempTableInventory[o].exact or 1)))
+                            end
                         end
+                        if sets == math.huge then
+                            sets = 0
+                        end
+                        if sets > 0 and groups[g].keyItem then
+                            sets = ownsKeyItem(groups[g].keyItem) and 0 or 1
+                        end
+                        total = total + sets
                     end
                     if loops.numberRequestedByUser > 0 then
-                        sets = math.min(sets, loops.numberRequestedByUser)
+                        total = math.min(total, loops.numberRequestedByUser)
                     end
-                    loops.calculated = sets
+                    loops.calculated = total
                     loops.calculationComplete = true
                 end
 
