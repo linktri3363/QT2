@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "1.4.2"
+_addon.version = "1.4.3"
 _addon.command = "qt2"
 
 require("tables")
@@ -264,7 +264,24 @@ end
 -- A matching item keeps its whole group so set trades (Geas Fete etc.) still work.
 function filterTradeList(list)
     if itemFilter == "" then
-        return list
+        -- Items tagged explicitOnly (gear you may want to keep) are only traded when named
+        local hasExplicit = false
+        for i = 1, #list do
+            if list[i].explicitOnly then
+                hasExplicit = true
+                break
+            end
+        end
+        if not hasExplicit then
+            return list
+        end
+        local kept = {NPC = list.NPC}
+        for i = 1, #list do
+            if not list[i].explicitOnly then
+                table.insert(kept, list[i])
+            end
+        end
+        return kept
     end
 
     local keepGroups = {}
@@ -2004,6 +2021,9 @@ windower.register_event(
 
 	noloop			: Disable looping for a particular item. So far the harvesting trades can't be looped
 
+	explicitOnly	: Only trade this item when it is named in the command (//qt2 gold obi), never with a plain //qt2
+					: For gear you may want to keep. Example: the Reisenjima Tier 1 pops (Gold Obi, Darksteel Buckler...)
+
 	partialMatch	: 
 					: Don't require the addon to verify the exact item name, but allow a 'possible match.' Useful when there are an excessive number of tradeable items that have the same, unique string in each of them
 					: This currently only works nicely when the tradeGroup only contains 1 item. tradeGroups with multiple items that could be partially matched, such as Rem's Tales, would end up being traded only 1 item type at a time
@@ -2431,7 +2451,7 @@ tradeGroup.GeasFeteReisenjima = {
     NPC = {
         {name = "Shiftrix"}
     },
-    -- Tier 4
+    -- HELM NMs (BG-Wiki)
     [1] = {item = "Ashweed", exact = 3, group = "Albumen", keyItem = "Albumen's Flower"},
     [2] = {item = "Void Grass", exact = 3, group = "Albumen", keyItem = "Albumen's Flower"},
     [3] = {item = "Vermihumus", exact = 1, group = "Albumen", keyItem = "Albumen's Flower"},
@@ -2471,14 +2491,16 @@ tradeGroup.GeasFeteReisenjima = {
     [35] = {item = "Liij-Vok's grand coffer", unique = true, exact = 2, keyItem = "Old Shuck's Tuft"},
     [36] = {item = "Tryl-Wuj's grand coffer", unique = true, exact = 2, keyItem = "Sarsaok's Hoard"},
     [37] = {item = "Ymmr-Ulvid's grand coffer", unique = true, exact = 2, keyItem = "Strophadia's Pearl"},
+    -- Tier 1 (BG-Wiki): any one of these; pick the NM in Shiftrix's menu
     [38] = {item = "Behem. Leather", unique = true, exact = 1},
-    [39] = {item = "Bladefish", unique = true, exact = 1}
-    --[40] = {item = "Turtle Soup", unique = true, exact = 1},
-    --[41] = {item = "Demon's Knife", unique = true, exact = 1},
-    --[42] = {item = "Gold Bangles", unique = true, exact = 1},
-    --[43] = {item = "Gold Obi", unique = true, exact = 1},
-    --[44] = {item = "Ancient Lumber", unique = true, exact = 2},
-    --[45] = {item = "Darksteel Buckler", unique = true, exact = 1},
+    [39] = {item = "Bladefish", unique = true, exact = 1},
+    [40] = {item = "Turtle Soup", unique = true, exact = 1},
+    [41] = {item = "Ancient Lumber", unique = true, exact = 2},
+    -- Gear: only traded when named, e.g. //qt2 gold obi (never by a plain //qt2)
+    [42] = {item = "Demon's Knife", unique = true, exact = 1, explicitOnly = true},
+    [43] = {item = "Gold Bangles", unique = true, exact = 1, explicitOnly = true},
+    [44] = {item = "Gold Obi", unique = true, exact = 1, explicitOnly = true},
+    [45] = {item = "Darksteel Buckler", unique = true, exact = 1, explicitOnly = true}
 }
 
 tradeGroup.TreasureCoffer = {
