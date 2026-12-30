@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "1.6.0"
+_addon.version = "1.6.1"
 _addon.command = "qt2"
 
 require("tables")
@@ -590,6 +590,19 @@ function verifyNPCAndGetTrades() -- Check the currently target, or target the ne
     local target = windower.ffxi.get_mob_by_target("t")
     currentTradeTargetName = ""
 
+    -- While looping, stay on the loop's NPC: re-target it by name instead of the nearest NPC
+    if loops.allowed and loops.npcName and fakeNPC == "" and (not target or target.name ~= loops.npcName) then
+        if targetMobByName(loops.npcName, maxTradeDistance) then
+            coroutine.sleep(0.5)
+            target = windower.ffxi.get_mob_by_target("t")
+        end
+        if not target or target.name ~= loops.npcName then
+            windower.add_to_chat(chatColor, _addon.name .. ": Loop stopped after " .. loops.current .. " trade" .. (loops.current == 1 and "" or "s") .. ": couldn't re-target " .. loops.npcName .. ".")
+            reset()
+            return
+        end
+    end
+
     if fakeNPC == "" and (not target or not (isKnownTradeTarget(target.name) or (target.is_npc and target.spawn_type == 2))) then
         local inAbyssea = res.zones[windower.ffxi.get_info().zone].name:startswith("Abyssea")
         if not (inAbyssea and targetQuestionMark()) then
@@ -608,6 +621,7 @@ function verifyNPCAndGetTrades() -- Check the currently target, or target the ne
     end
 
     currentTradeTargetName = target.name
+    itemType = "" -- Always look up this target's own trades (never reuse the last NPC's list)
 
     -- Determine which item table to use to scan inventory
     player = windower.ffxi.get_mob_by_target("me")
@@ -1225,7 +1239,7 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
         end
     end
 
-    if #groups > 0 and tradeCommand == "tradenpc" and inventoryItems > 0 then
+    if #groups > 0 and tradeCommand == "tradenpc" and inventoryItems > 0 and (not loops.requested or loops.allowed) then
         windower.add_to_chat(chatColor, _addon.name .. ": No complete item set in inventory for " .. currentTradeTargetName)
     end
 
@@ -1348,6 +1362,7 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
         end
         loops.allowed = true
         loops.requested = false
+        loops.npcName = currentTradeTargetName -- The loop stays on this NPC
     end
 
     --[[
@@ -1494,6 +1509,28 @@ windower.register_event(
         end
     end
 )
+
+-- Target the nearest valid mob with this exact name within maxDistance yalms. Returns true if targeted.
+function targetMobByName(name, maxDistance)
+    local closest
+    for _, mob in pairs(windower.ffxi.get_mob_array()) do
+        if mob.valid_target and mob.name == name and mob.distance:sqrt() <= maxDistance then
+            if not closest or mob.distance < closest.distance then
+                closest = mob
+            end
+        end
+    end
+    local player = windower.ffxi.get_player()
+    if not closest or not player then
+        return false
+    end
+    packets.inject(packets.new("incoming", 0x058, {
+        ["Player"] = player.id,
+        ["Target"] = closest.id,
+        ["Player Index"] = player.index
+    }))
+    return true
+end
 
 function targetQuestionMark()
     --return
@@ -2077,7 +2114,9 @@ end)
 local function retargetIfLooping()
     if loops.allowed then
         coroutine.schedule(function()
-            windower.send_command("input /targetnpc")
+            if not targetMobByName(loops.npcName or currentTradeTargetName, maxTradeDistance) then
+                windower.send_command("input /targetnpc")
+            end
         end, 0.5)
     end
 end
