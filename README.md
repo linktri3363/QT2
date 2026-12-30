@@ -7,7 +7,7 @@
 A Windower addon for Final Fantasy XI that automates repetitive NPC trades.
 
 **Author:** Valok@Asura  
-**Version:** 1.6.3  
+**Version:** 1.6.4  
 **Dependencies:** Requires the **TradeNPC** addon to be loaded. The `pull` options also require **Itemizer**.
 
 ## Installation

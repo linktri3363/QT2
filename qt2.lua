@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "1.6.3"
+_addon.version = "1.6.4"
 _addon.command = "qt2"
 
 require("tables")
@@ -1366,6 +1366,8 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
 
             status_TradeExpected = true
             lastTradeKeyItemPool = tradePool
+            tradeSentAt = os.clock()
+            watchTradeWithoutEvent(tradeSentAt)
             windower.send_command(tradeCommand)
         end
 
@@ -1479,6 +1481,29 @@ windower.register_event(
     end
 )
 
+-- Called once per trade when it finishes: advances or ends a loop
+function onTradeComplete()
+    status_TradeInProgress = false
+    status_TradeExpected = false
+    tradeSentAt = nil
+
+    if loops.allowed then
+        loops.current = loops.current + 1
+
+        if loops.current < loops.calculated then
+            if debug then
+                print("Loop Completed: " .. loops.current .. "/" .. loops.calculated)
+            end
+            verifyNPCAndGetTrades:schedule(0.5)
+        else
+            if debug then
+                print("Total Loops Completed: " .. loops.current)
+            end
+            reset()
+        end
+    end
+end
+
 windower.register_event(
     "status change",
     function(new, old)
@@ -1492,30 +1517,36 @@ windower.register_event(
             if debug then
                 print("Trade Complete")
             end
-            status_TradeInProgress = false
-            ---[[
-
-            if loops.allowed then
-                --print(loops.current, loops.calculated)
-                loops.current = loops.current + 1
-
-                if loops.current < loops.calculated then
-                    --doTheThing:schedule(1.5)
-                    if debug then
-                        print("Loop Completed: " .. loops.current .. "/" .. loops.calculated)
-                    end
-                    verifyNPCAndGetTrades:schedule(0.5)
-                else
-                    if debug then
-                        print("Total Loops Completed: " .. loops.current)
-                    end
-                    reset()
-                end
-            end
-         --]]
+            onTradeComplete()
         end
     end
 )
+
+-- Some trades never start an event (Shiftrix HELM sets give the key item instantly), so the
+-- status never changes. Treat "Obtained..." as the end of such a trade, or 4 seconds with no event.
+windower.register_event("incoming text", function(original)
+    if status_TradeExpected and not status_TradeInProgress and tradeSentAt and original:find("Obtained") then
+        if debug then
+            print("Trade complete (no event): " .. original)
+        end
+        coroutine.schedule(function()
+            if status_TradeExpected and not status_TradeInProgress then
+                onTradeComplete()
+            end
+        end, 0.5)
+    end
+end)
+
+function watchTradeWithoutEvent(sentAt)
+    coroutine.schedule(function()
+        if tradeSentAt == sentAt and status_TradeExpected and not status_TradeInProgress then
+            if debug then
+                print("No event 4 seconds after the trade; treating it as complete")
+            end
+            onTradeComplete()
+        end
+    end, 4.0)
+end
 
 windower.register_event(
     "action",
