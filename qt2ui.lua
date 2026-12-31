@@ -356,8 +356,8 @@ local function geasRows(tables, inv, bags, owns)
                         for _, ki in ipairs(kis) do
                             if not (owns(ki) and settings.ui.hide_owned) then shown[#shown + 1] = ki end
                         end
-                        local usage = DIM .. 'Trade uses \\cr' .. (use and (WHITE .. use.item .. '\\cr') or (RED .. 'none - you need one of these sets\\cr')) ..
-                            DIM .. '  (gear pops only by hand: //qt2 holy sword for <key item>)\\cr'
+                        local usage = DIM .. 'Trade uses \\cr' .. (use and (WHITE .. use.item .. '\\cr') or (RED .. 'none: you need one of these sets\\cr')) ..
+                            DIM .. ' (gear: type it)\\cr'
                         for r = 1, math.max(#shown, #all) do
                             local ki, e = shown[r], all[r]
                             local owned = ki and owns(ki) or false
@@ -574,6 +574,24 @@ local function build()
         '[Btn] QT button on/off  [Auto] open near NPCs  [Owned] hide owned'})
 end
 
+-- Cut colored text to n visible characters (color codes don't count)
+local function clip(str, n)
+    local out, seen, i = {}, 0, 1
+    while i <= #str do
+        local code = str:match('^\\cs%(%d+,%d+,%d+%)', i) or str:match('^\\cr', i)
+        if code then
+            out[#out + 1] = code
+            i = i + #code
+        else
+            if seen >= n then out[#out + 1] = '~' break end
+            out[#out + 1] = str:sub(i, i)
+            seen = seen + 1
+            i = i + 1
+        end
+    end
+    return table.concat(out) .. '\\cr'
+end
+
 local function statusText()
     -- Hovering a big set: its full item list
     local i = win.hovered and tonumber(win.hovered:match('^r[a-z]*(%d+)$') or '')
@@ -589,8 +607,8 @@ local function statusText()
         return GOLD .. 'Looping ' .. (st.current + 1) .. '/' .. st.planned .. ' with ' .. (st.npc or '?') .. '\\cr  ' .. DIM .. 'Stop ends it.\\cr'
     end
     if st.trading then return GOLD .. 'Trading...\\cr' end
-    local more = #state.rows > ROWS and (DIM .. '  Scroll for more (' .. (state.scroll + 1) .. '-' ..
-        math.min(#state.rows, state.scroll + ROWS) .. ' of ' .. #state.rows .. ')\\cr') or ''
+    local more = #state.rows > ROWS and (DIM .. '  Scroll: ' .. (state.scroll + 1) .. '-' ..
+        math.min(#state.rows, state.scroll + ROWS) .. ' of ' .. #state.rows .. '\\cr') or ''
     return GREEN .. 'Ready\\cr' .. more
 end
 
@@ -628,7 +646,7 @@ render = function()
         end
     end
 
-    win:set_text('status', statusText())
+    win:set_text('status', clip(statusText(), ui.chars(W - 2 * PAD, settings.ui.font_size - 1)))
 
     -- Bar
     if state.typing then
