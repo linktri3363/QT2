@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "2.0.0"
+_addon.version = "2.0.1"
 _addon.command = "qt2"
 
 require("tables")
@@ -1513,6 +1513,7 @@ function onTradeComplete()
             if debug then
                 print("Total Loops Completed: " .. loops.current)
             end
+            windower.add_to_chat(chatColor, _addon.name .. ": Loop complete: " .. loops.current .. " trade" .. (loops.current == 1 and "" or "s") .. " with " .. (loops.npcName or currentTradeTargetName) .. ".")
             reset()
         end
     end
