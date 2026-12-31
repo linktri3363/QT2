@@ -7,7 +7,7 @@
 A Windower addon for Final Fantasy XI that automates repetitive NPC trades.
 
 **Author:** Valok@Asura  
-**Version:** 1.9.4  
+**Version:** 2.0.0  
 **Dependencies:** Requires the **TradeNPC** addon to be loaded. The `pull` options also require **Itemizer**.
 
 ## Installation
@@ -24,7 +24,7 @@ A Windower addon for Final Fantasy XI that automates repetitive NPC trades.
 
 | Command | Description |
 |---------|-------------|
-| `//qt2` | Trade everything the targeted NPC accepts |
+| `//qt2` | Trade everything the nearest trade NPC accepts (no target needed; your target is used if it's a trade NPC) |
 | `//qt2 <item name>` | Trade only that item (partial names work: `//qt2 fire crystal`). Combines with `loop` and `pull` in any order |
 | `//qt2 help` | List commands in the chat log |
 | `//qt2 loop` | Repeat trading until out of items |

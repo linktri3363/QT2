@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "1.9.4"
+_addon.version = "2.0.0"
 _addon.command = "qt2"
 
 require("tables")
@@ -603,27 +603,22 @@ function verifyNPCAndGetTrades() -- Check the currently target, or target the ne
     local target = windower.ffxi.get_mob_by_target("t")
     currentTradeTargetName = ""
 
-    -- While looping, stay on the loop's NPC: re-target it by name instead of the nearest NPC
-    if loops.allowed and loops.npcName and fakeNPC == "" and (not target or target.name ~= loops.npcName) then
-        -- Right after an NPC menu closes the game can ignore a new target for a moment: retry a few times
-        target = ensureTarget(loops.npcName, tradeNPCSearchDistance)
-        if not target or target.name ~= loops.npcName then
-            windower.add_to_chat(chatColor, _addon.name .. ": Loop stopped after " .. loops.current .. " trade" .. (loops.current == 1 and "" or "s") .. ": couldn't re-target " .. loops.npcName .. " (landed on: " .. table.concat(lastTargetAttempts, ", ") .. ").")
+    -- QT2 doesn't need a target: it finds the trade NPC by name and passes the name to TradeNPC.
+    -- While looping, stay on the loop's NPC.
+    if loops.allowed and loops.npcName and fakeNPC == "" then
+        target = findMobByName(loops.npcName, tradeNPCSearchDistance)
+        if not target then
+            windower.add_to_chat(chatColor, _addon.name .. ": Loop stopped after " .. loops.current .. " trade" .. (loops.current == 1 and "" or "s") .. ": " .. loops.npcName .. " is no longer nearby.")
             reset()
             return
         end
     end
 
-    -- Not targeting an NPC QT2 trades with: target the nearest one it does (e.g. Shiftrix, not the Register of Deeds next to it)
+    -- Not targeting an NPC QT2 trades with: use the nearest one it does (e.g. Dremi, not the Register of Deeds next to it)
     if fakeNPC == "" and (not target or not isKnownTradeTarget(target.name)) then
         local name = nearestTradeNPCName(tradeNPCSearchDistance)
         if name then
-            target = ensureTarget(name, tradeNPCSearchDistance)
-            if not target then
-                windower.add_to_chat(chatColor, _addon.name .. ": Couldn't target " .. name .. " (landed on: " .. table.concat(lastTargetAttempts, ", ") .. "). Target it yourself and try again.")
-                reset()
-                return
-            end
+            target = findMobByName(name, tradeNPCSearchDistance)
         end
     end
 
@@ -1386,6 +1381,9 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
             lastTradeKeyItemPool = tradePool
             tradeSentAt = os.clock()
             watchTradeWithoutEvent(tradeSentAt)
+            if fakeNPC == "" and currentTradeTargetName ~= "" then
+                tradeCommand = tradeCommand .. ' "' .. currentTradeTargetName .. '"' -- Trade by name: no target needed
+            end
             windower.send_command(tradeCommand)
         end
 
@@ -1485,10 +1483,8 @@ windower.register_event(
             return
         end
 
-        local target = windower.ffxi.get_mob_by_target("t")
-
-        if not target then
-            return false
+        if currentTradeTargetName == "" then
+            return
         end
 
         if mode == 150 or mode == 151 then
@@ -1577,57 +1573,17 @@ windower.register_event(
     end
 )
 
--- Target an NPC by name and wait until the game shows it as the target.
--- Tries the target packet once, then cycles /targetnpc (like tapping F8) until it lands on the NPC.
--- Must be called from a coroutine (addon commands and scheduled functions are). Returns the target or nil.
-lastTargetAttempts = {}
-function ensureTarget(name, maxDistance, attempts)
-    lastTargetAttempts = {}
-    local function check()
-        coroutine.sleep(0.6)
-        local target = windower.ffxi.get_mob_by_target("t")
-        table.insert(lastTargetAttempts, target and target.name or "nothing")
-        if target and target.name == name then
-            return target
-        end
-    end
-
-    targetMobByName(name, maxDistance)
-    local target = check()
-    if target then
-        return target
-    end
-
-    -- /targetnpc only picks NPCs in front of you: turn to face the NPC first (turning in place, no movement)
-    faceMobByName(name, maxDistance)
-
-    for _ = 1, attempts or 8 do
-        windower.send_command("input /targetnpc")
-        target = check()
-        if target then
-            return target
-        end
-    end
-    if debug then
-        print("Targeting " .. name .. " landed on: " .. table.concat(lastTargetAttempts, ", "))
-    end
-    return nil
-end
-
--- Turn the player in place to face the nearest mob with this name. Returns true if turned.
-function faceMobByName(name, maxDistance)
-    local me = windower.ffxi.get_mob_by_target("me")
-    if not me or not me.x or not me.y or not windower.ffxi.turn then
-        return false
-    end
+-- Nearest valid mob with this exact name within maxDistance yalms (no targeting involved)
+function findMobByName(name, maxDistance)
+    local closest
     for _, mob in pairs(windower.ffxi.get_mob_array()) do
-        if mob.valid_target and mob.name == name and mob.x and mob.y and mob.distance:sqrt() <= maxDistance then
-            windower.ffxi.turn(-math.atan2(mob.y - me.y, mob.x - me.x))
-            coroutine.sleep(0.3)
-            return true
+        if mob.valid_target and mob.name == name and mob.distance:sqrt() <= maxDistance then
+            if not closest or mob.distance < closest.distance then
+                closest = mob
+            end
         end
     end
-    return false
+    return closest
 end
 
 -- Name of the nearest NPC that QT2 has trades for, within maxDistance yalms
@@ -2219,7 +2175,7 @@ windower.register_event("incoming chunk", function(id, data)
     end
     local a, b, c, d = data:byte(5, 8)
     local npcId = a + b * 256 + c * 65536 + d * 16777216
-    local target = windower.ffxi.get_mob_by_target("t")
+    local target = findMobByName(currentTradeTargetName, tradeNPCSearchDistance)
     if not target or target.id ~= npcId then
         return
     end
@@ -2237,11 +2193,7 @@ windower.register_event("incoming chunk", function(id, data)
 end)
 
 local function retargetIfLooping()
-    if loops.allowed then
-        coroutine.schedule(function()
-            ensureTarget(loops.npcName or currentTradeTargetName, tradeNPCSearchDistance, 2)
-        end, 0.5)
-    end
+    -- Nothing to do: loops find their NPC by name and trade with it by name
 end
 
 windower.register_event(
