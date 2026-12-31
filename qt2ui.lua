@@ -314,7 +314,7 @@ local function geasRows(tables, inv, bags, owns)
                     for _, e in ipairs(poolItems[item.pool]) do if not e.explicitOnly then pops[#pops + 1] = e end end
                     local gear = {}
                     for _, e in ipairs(poolItems[item.pool]) do if e.explicitOnly then gear[#gear + 1] = e end end
-                    -- The pop set Trade uses: the first one you have (gear pops only when named by hand)
+                    -- The pop set Trade uses: the first one you have enough of (gear pops included)
                     local use
                     for _, e in ipairs(pops) do
                         if have(inv, bags, e) >= (e.exact or 1) then use = e break end
@@ -356,8 +356,7 @@ local function geasRows(tables, inv, bags, owns)
                         for _, ki in ipairs(kis) do
                             if not (owns(ki) and settings.ui.hide_owned) then shown[#shown + 1] = ki end
                         end
-                        local usage = DIM .. 'Trade uses \\cr' .. (use and (WHITE .. use.item .. '\\cr') or (RED .. 'none: you need one of these sets\\cr')) ..
-                            DIM .. ' (gear: type it)\\cr'
+                        local usage = DIM .. 'Trade uses \\cr' .. (use and (WHITE .. use.item .. '\\cr') or (RED .. 'none: you need one of these sets\\cr'))
                         for r = 1, math.max(#shown, #all) do
                             local ki, e = shown[r], all[r]
                             local owned = ki and owns(ki) or false

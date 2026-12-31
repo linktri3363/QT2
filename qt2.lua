@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "3.3.1"
+_addon.version = "3.4.0"
 _addon.command = "qt2"
 
 require("tables")
@@ -2875,10 +2875,10 @@ tradeGroup.GeasFeteZitah = {
     [18] = {item = "Silk Cloth", unique = true, exact = 2, keyItemPool = "ZitahT1"},
     [19] = {item = "Buffalo Leather", unique = true, exact = 2, keyItemPool = "ZitahT1"},
     [20] = {item = "Gold Ingot", unique = true, exact = 2, keyItemPool = "ZitahT1"},
-    -- Gear: only traded when named, e.g. //qt2 holy sword
-    [21] = {item = "Carapace Gorget", unique = true, exact = 1, explicitOnly = true, keyItemPool = "ZitahT1"},
-    [22] = {item = "Flame Blade", unique = true, exact = 1, explicitOnly = true, keyItemPool = "ZitahT1"},
-    [23] = {item = "Holy Sword", unique = true, exact = 1, explicitOnly = true, keyItemPool = "ZitahT1"}
+    -- Gear pops
+    [21] = {item = "Carapace Gorget", unique = true, exact = 1, keyItemPool = "ZitahT1"},
+    [22] = {item = "Flame Blade", unique = true, exact = 1, keyItemPool = "ZitahT1"},
+    [23] = {item = "Holy Sword", unique = true, exact = 1, keyItemPool = "ZitahT1"}
 }
 
 tradeGroup.GeasFeteRuann = {
@@ -2940,8 +2940,8 @@ tradeGroup.GeasFeteRuann = {
     [43] = {item = "Karakul Cloth", unique = true, exact = 2, keyItemPool = "RuaunT1"},
     [44] = {item = "Ebony Lumber", unique = true, exact = 2, keyItemPool = "RuaunT1"},
     [45] = {item = "Steel Ingot", unique = true, exact = 2, keyItemPool = "RuaunT1"},
-    -- Gear: only traded when named, e.g. //qt2 turtle bangles
-    [46] = {item = "Turtle Bangles", unique = true, exact = 1, explicitOnly = true, keyItemPool = "RuaunT1"}
+    -- Gear pop
+    [46] = {item = "Turtle Bangles", unique = true, exact = 1, keyItemPool = "RuaunT1"}
     -- Warder of Courage needs the ten nazar key items, which can't be traded (talk to Dremi instead)
 }
 
@@ -2996,11 +2996,11 @@ tradeGroup.GeasFeteReisenjima = {
     [39] = {item = "Bladefish", unique = true, exact = 1, keyItemPool = "ReisenjimaT1"},
     [40] = {item = "Turtle Soup", unique = true, exact = 1, keyItemPool = "ReisenjimaT1"},
     [41] = {item = "Ancient Lumber", unique = true, exact = 2, keyItemPool = "ReisenjimaT1"},
-    -- Gear: only traded when named, e.g. //qt2 gold obi (never by a plain //qt2)
-    [42] = {item = "Demon's Knife", unique = true, exact = 1, explicitOnly = true, keyItemPool = "ReisenjimaT1"},
-    [43] = {item = "Gold Bangles", unique = true, exact = 1, explicitOnly = true, keyItemPool = "ReisenjimaT1"},
-    [44] = {item = "Gold Obi", unique = true, exact = 1, explicitOnly = true, keyItemPool = "ReisenjimaT1"},
-    [45] = {item = "Darksteel Buckler", unique = true, exact = 1, explicitOnly = true, keyItemPool = "ReisenjimaT1"}
+    -- Gear pops
+    [42] = {item = "Demon's Knife", unique = true, exact = 1, keyItemPool = "ReisenjimaT1"},
+    [43] = {item = "Gold Bangles", unique = true, exact = 1, keyItemPool = "ReisenjimaT1"},
+    [44] = {item = "Gold Obi", unique = true, exact = 1, keyItemPool = "ReisenjimaT1"},
+    [45] = {item = "Darksteel Buckler", unique = true, exact = 1, keyItemPool = "ReisenjimaT1"}
 }
 
 tradeGroup.TreasureCoffer = {
