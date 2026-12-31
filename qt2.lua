@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "2.0.1"
+_addon.version = "2.1.0"
 _addon.command = "qt2"
 
 require("tables")
@@ -2109,13 +2109,18 @@ local AUTO_SELECT_KEY_ITEM = {["Shiftrix"] = true, ["Dremi"] = true, ["Affi"] = 
 local keyItemObtained = false
 local keyItemMenuTrade = nil -- textSkipTimer value of the trade whose menu was answered
 
--- Key item menus QT2 answers directly (no menu shown). From captures at Shiftrix (menu 9702):
--- the NPC's menu packet carries a bitmask of key items already owned at offset 0x10, one bit per
--- slot, and choosing slot n is option (n + 1) * 256. QT2 picks the lowest slot not yet owned.
+-- Key item menus QT2 answers directly (no menu shown). The NPC's menu packet carries a bitmask of
+-- key items already owned, one bit per slot; QT2 picks the lowest slot not yet owned.
+--   Tier 1 (menu 9702, captured at Shiftrix and Dremi): mask at offset 0x10, slots 0-11,
+--     slot n is option (n + 1) * 256.
+--   Zi'Tah Tier 2 (captured at Affi: Shell menu 9703, Incense menu 9704): mask at offset 0x0C,
+--     slots 1-3, slot n is option n * 256.
 local KEY_ITEM_MENUS = {
-    ReisenjimaT1 = {npc = "Shiftrix", slots = 12},
-    RuaunT1 = {npc = "Dremi", slots = 12},    -- Captured: same menu (9702) and layout as Shiftrix
-    ZitahT1 = {npc = "Affi", slots = 12},     -- Same menu family; not captured yet (falls back to the menu if no key item)
+    ReisenjimaT1 = {npc = "Shiftrix", menu = 9702, mask = 0x10, first = 0, last = 11, step = 1},
+    RuaunT1 = {npc = "Dremi", menu = 9702, mask = 0x10, first = 0, last = 11, step = 1},
+    ZitahT1 = {npc = "Affi", menu = 9702, mask = 0x10, first = 0, last = 11, step = 1},
+    ZitahT2Shell = {npc = "Affi", menu = 9703, mask = 0x0C, first = 1, last = 3, step = 0},
+    ZitahT2Incense = {npc = "Affi", menu = 9704, mask = 0x0C, first = 1, last = 3, step = 0},
 }
 
 local function u32le(data, offset)
@@ -2129,9 +2134,13 @@ local function answerKeyItemMenu(data, target)
     if not layout or layout.npc ~= currentTradeTargetName then
         return false
     end
-    local owned = u32le(data, 0x10)
+    local menuId = data:byte(0x2C + 1) + data:byte(0x2D + 1) * 256
+    if menuId ~= layout.menu then
+        return false -- Not the menu we know: show it so you can pick
+    end
+    local owned = u32le(data, layout.mask)
     local slot = nil
-    for n = 0, layout.slots - 1 do
+    for n = layout.first, layout.last do
         if math.floor(owned / 2 ^ n) % 2 == 0 then
             slot = n
             break
@@ -2140,12 +2149,11 @@ local function answerKeyItemMenu(data, target)
     if not slot then
         return false -- Nothing left to pick: show the menu so you can decide
     end
-    local menuId = data:byte(0x2C + 1) + data:byte(0x2D + 1) * 256
     local zone = data:byte(0x2A + 1) + data:byte(0x2B + 1) * 256
     packets.inject(packets.new("outgoing", 0x05B, {
         ["Target"] = target.id,
         ["Target Index"] = target.index,
-        ["Option Index"] = (slot + 1) * 256,
+        ["Option Index"] = (slot + layout.step) * 256,
         ["_unknown1"] = 0,
         ["Automated Message"] = false,
         ["_unknown2"] = 0,
