@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "2.2.0"
+_addon.version = "2.2.1"
 _addon.command = "qt2"
 
 require("tables")
@@ -80,11 +80,33 @@ function ownsKeyItem(name)
     return false
 end
 
--- After a loop: check the key items it was trading for and say which, if any, are still missing.
--- pools and keyItems are the sets recorded while the loop ran (copied, since reset() clears loops).
-function reportLoopKeyItems(pools, keyItems)
+-- After a loop: check every key item this NPC can give (not just the ones this loop traded for)
+-- and say which, if any, are still missing.
+function reportLoopKeyItems(npcName)
+    if not npcName or npcName == "" then
+        return
+    end
+    local pools, keyItems = {}, {}
+    for _, tradeTable in pairs(tradeGroup) do
+        local servesNPC = false
+        for _, npc in ipairs(tradeTable.NPC or {}) do
+            if npc.name == npcName then
+                servesNPC = true
+            end
+        end
+        if servesNPC then
+            for _, entry in ipairs(tradeTable) do
+                if entry.keyItemPool then
+                    pools[entry.keyItemPool] = true
+                end
+                if entry.keyItem then
+                    keyItems[entry.keyItem] = true
+                end
+            end
+        end
+    end
     if not next(pools) and not next(keyItems) then
-        return -- Nothing with a key item was traded
+        return -- This NPC doesn't give key items
     end
     suppressLensReminder = true
     getGeasFeteKeyItems()
@@ -121,7 +143,7 @@ function reportLoopKeyItems(pools, keyItems)
     end
     if #single > 0 then
         table.sort(single)
-        report("Set key items", single)
+        report("Other " .. npcName .. " key items", single)
     end
 end
 
@@ -158,8 +180,6 @@ function reset()
     loops.calculated = 0
     loops.calculationComplete = false
     loops.uniqueTrades = 0
-    loops.pools = {} -- keyItemPools traded during this loop (for the end-of-loop check)
-    loops.keyItems = {} -- Key items of the sets traded during this loop
     --loops.initiated = false
 
     itemType = ""
@@ -999,7 +1019,6 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
     local inventoryStacks = 0
     local tradeCommand = "tradenpc"
     local tradePool = nil -- keyItemPool of the item being traded, for the menu skip
-    local tradeKeyItem = nil -- Key item of the set being traded
     local commandComplete = false
     local groupReady = true
     local keyItemOwned = false
@@ -1074,7 +1093,6 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                     loops.calculationComplete = true
                 end
 
-                tradeKeyItem = groups[i].keyItem
                 for o = 1, #tempTableInventory do
                     if tempTableInventory[o].group == groups[i].name then
                         tradeCommand =
@@ -1400,9 +1418,9 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
     -- A loop pass with nothing left to trade (e.g. every key item obtained): end the loop and say so
     if tradeCommand == "tradenpc" and loops.allowed and loops.current > 0 then
         windower.add_to_chat(chatColor, _addon.name .. ": Loop finished after " .. loops.current .. " trade" .. (loops.current == 1 and "" or "s") .. ": nothing left to trade.")
-        local pools, keyItems = loops.pools, loops.keyItems
+        local npcName = loops.npcName or currentTradeTargetName
         reset()
-        reportLoopKeyItems(pools, keyItems)
+        reportLoopKeyItems(npcName)
         return
     end
 
@@ -1440,14 +1458,6 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
 
             status_TradeExpected = true
             lastTradeKeyItemPool = tradePool
-            if loops.allowed or loops.requested then
-                if tradePool then
-                    loops.pools[tradePool] = true
-                end
-                if tradeKeyItem then
-                    loops.keyItems[tradeKeyItem] = true
-                end
-            end
             tradeSentAt = os.clock()
             watchTradeWithoutEvent(tradeSentAt)
             if fakeNPC == "" and currentTradeTargetName ~= "" then
@@ -1583,11 +1593,11 @@ function onTradeComplete()
                 print("Total Loops Completed: " .. loops.current)
             end
             windower.add_to_chat(chatColor, _addon.name .. ": Loop complete: " .. loops.current .. " trade" .. (loops.current == 1 and "" or "s") .. " with " .. (loops.npcName or currentTradeTargetName) .. ".")
-            local pools, keyItems = loops.pools, loops.keyItems
+            local npcName = loops.npcName or currentTradeTargetName
             reset()
             -- Give the last key item a moment to show up before checking
             coroutine.schedule(function()
-                reportLoopKeyItems(pools, keyItems)
+                reportLoopKeyItems(npcName)
             end, 1.5)
         end
     end
