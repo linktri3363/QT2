@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "2.2.2"
+_addon.version = "2.2.3"
 _addon.command = "qt2"
 
 require("tables")
@@ -83,6 +83,13 @@ end
 -- After a loop: check every key item this NPC can give (not just the ones this loop traded for)
 -- and say which, if any, are still missing.
 function reportLoopKeyItems(npcName)
+    local ok, err = pcall(checkNPCKeyItems, npcName)
+    if not ok then
+        windower.add_to_chat(167, _addon.name .. ": Key item check failed: " .. tostring(err))
+    end
+end
+
+function checkNPCKeyItems(npcName)
     if not npcName or npcName == "" then
         return
     end
