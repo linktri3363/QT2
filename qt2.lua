@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "2.3.0"
+_addon.version = "3.0.0"
 _addon.command = "qt2"
 
 require("tables")
@@ -11,6 +11,7 @@ res = require("resources")
 exampleOnly = false
 debug = false
 fakeNPC = ""
+itemFilterExact = false -- "=Name": exactly that item or set (the window uses this)
 itemFilter = "" -- Set by //qt2 <item name>; only matching items are traded
 captureMenus = false -- //qt2 capture: log NPC menu packets to capture.log (for adding menu skips)
 
@@ -37,6 +38,7 @@ lastTradeTargetName = ""
 ownedKeyItems = {}
 ownedGeasFeteKeyItems = {}
 tribulensOrRadialensFound = false
+loopGeneration = 0 -- Bumped by every command, so //qt2 stop (or any new command) cancels a loop's next pass
 suppressLensReminder = false -- Set while the end-of-loop check refreshes key items
 lastTradeKeyItemPool = nil -- keyItemPool of the last item QT2 traded (for the key item menu skip)
 
@@ -244,11 +246,20 @@ windower.register_event(
 windower.register_event(
     "addon command",
     function(...)
+        local wasLooping = loops and loops.allowed and loops.current or nil
+        loopGeneration = loopGeneration + 1 -- Any command cancels a loop's next pass
         reset()
         itemFilter = ""
+        itemFilterExact = false
 
         if arg[1] and (arg[1]:lower() == "help" or arg[1] == "?") then
             printHelp()
+            return
+        elseif arg[1] and (arg[1]:lower() == "ui" or arg[1]:lower() == "window") then
+            if QTUI then QTUI.toggle() end
+            return
+        elseif arg[1] and arg[1]:lower() == "button" then
+            if QTUI then QTUI.button_command(arg[2]) end
             return
         elseif arg[1] and arg[1]:lower() == "xyz" then
             local zone = res.zones[windower.ffxi.get_info().zone].name
@@ -325,13 +336,16 @@ windower.register_event(
 
             return
         elseif arg[1] and arg[1]:lower() == "shield" then
-            startShop("shield")
+            startShop("shield", tonumber(arg[2]))
             return
         elseif arg[1] and arg[1]:lower() == "powder" then
-            startShop("powder")
+            startShop("powder", tonumber(arg[2]))
             return
         elseif arg[1] and arg[1]:lower() == "stop" then
             stopShop()
+            if wasLooping then
+                windower.add_to_chat(chatColor, _addon.name .. ": Loop stopped after " .. wasLooping .. " trade" .. (wasLooping == 1 and "" or "s") .. ".")
+            end
             return
         elseif arg[1] and arg[1]:lower() == "capture" then
             captureMenus = not captureMenus
@@ -393,7 +407,14 @@ function parseTradeArgs(args)
 
     if #words > 0 then
         itemFilter = table.concat(words, " "):gsub('^"(.*)"$', "%1")
-        windower.add_to_chat(chatColor, _addon.name .. ': Only trading items matching "' .. itemFilter .. '"')
+        -- "=Name" (used by the window): exactly that item, or exactly that set
+        itemFilterExact = itemFilter:sub(1, 1) == "="
+        if itemFilterExact then
+            itemFilter = itemFilter:sub(2)
+            windower.add_to_chat(chatColor, _addon.name .. ': Trading ' .. itemFilter)
+        else
+            windower.add_to_chat(chatColor, _addon.name .. ': Only trading items matching "' .. itemFilter .. '"')
+        end
     end
 end
 
@@ -402,8 +423,16 @@ function matchesItemFilter(entry)
         return true
     end
 
+    if itemFilterExact then
+        local f = itemFilter:lower()
+        if entry.group then
+            return entry.group:lower() == f
+        end
+        return (entry.item and entry.item:lower() == f) or (entry.itemByUser and entry.itemByUser:lower() == f) or false
+    end
+
     local filter = itemFilter:lower()
-    for _, name in ipairs({entry.item, entry.fullName, entry.itemByUser}) do
+    for _, name in ipairs({entry.item, entry.fullName, entry.itemByUser, entry.group}) do
         if type(name) == "string" and name:lower():find(filter, 1, true) then
             return true
         end
@@ -465,9 +494,11 @@ function printHelp()
         "  //qt2 autoconfirm  - toggle auto-confirm (A.M.A.N. Reclaimer, Temenos Furnace)",
         "  //qt2 alert  - toggle the Abyssea ??? spawn alert",
         "  //qt2 xyz  - copy the target's coordinates to the clipboard",
-        "  //qt2 shield  - buy Acheron Shields from the Sparks NPC (no menu) until inventory is full or sparks run out",
-        "  //qt2 powder  - buy Prize Powder from the Unity NPC (no menu): one purchase fills your inventory",
-        "  //qt2 stop  - stop buying shields/powder",
+        "  //qt2 shield [#]  - buy Acheron Shields from the Sparks NPC (no menu) until inventory is full or sparks run out, or # of them",
+        "  //qt2 powder [#]  - buy Prize Powder from the Unity NPC (no menu): fills your inventory, or buys #",
+        "  //qt2 stop  - stop a loop, or stop buying shields/powder",
+        "  //qt2 ui  - open or close the window (or click the QT button)",
+        "  //qt2 button [reset]  - show/hide the QT button, or move it back to your button row",
         "  //qt2 capture  - log NPC menu packets to capture.log (for adding menu skips)",
         "  //qt2 help  - show this list"
     }
@@ -1623,7 +1654,12 @@ function onTradeComplete()
             if debug then
                 print("Loop Completed: " .. loops.current .. "/" .. loops.calculated)
             end
-            verifyNPCAndGetTrades:schedule(0.5)
+            local gen = loopGeneration
+            coroutine.schedule(function()
+                if gen == loopGeneration then
+                    verifyNPCAndGetTrades()
+                end
+            end, 0.5)
         else
             if debug then
                 print("Total Loops Completed: " .. loops.current)
@@ -1903,7 +1939,23 @@ local shop = {
     lastPacket = 0,
 }
 
-local SHOP_NPCS = {
+lastShopBalance = {} -- Last sparks/accolades seen by the shop code (for the window)
+
+-- What QT2 is doing right now (for the window)
+function qt2Status()
+    return {
+        looping = loops and loops.allowed or false,
+        current = loops and loops.current or 0,
+        planned = loops and loops.calculated or 0,
+        npc = loops and loops.npcName,
+        trading = status_TradeExpected or status_TradeInProgress,
+        shopping = shop.active,
+        shopKind = shop.kind,
+        bought = shop.bought,
+    }
+end
+
+SHOP_NPCS = {
     shield = {"Isakoth", "Rolandienne", "Fhelm Jobeizat", "Eternal Flame"},
     powder = {"Igsli", "Urbiolaine", "Teldro-Kesdrodo", "Yonolala", "Nunaarl Bthtrogg"},
 }
@@ -1990,13 +2042,22 @@ local function finishShop(reason)
         summary = summary .. ". " .. reason
     end
     shopSay(summary)
+    if shop.balance then
+        lastShopBalance[shop.kind] = {balance = shop.balance, limit = shop.limit, at = os.time()}
+    end
     shop.active = false
     shop.phase = "idle"
 end
 
 -- How many to buy in the next conversation (0 = done)
 local function nextPurchaseCount()
+    if shop.wanted and shop.bought >= shop.wanted then
+        return 0, "Bought the " .. shop.wanted .. " you asked for."
+    end
     local space = inventorySpace(shop.kind)
+    if shop.wanted then
+        space = math.min(space, shop.wanted - shop.bought)
+    end
     if space <= 0 then
         return 0, "Inventory full."
     end
@@ -2091,7 +2152,7 @@ local function advanceConversation()
     end
 end
 
-function startShop(kind)
+function startShop(kind, wanted)
     if shop.active then
         shopSay("Already buying. //qt2 stop to cancel.")
         return
@@ -2109,6 +2170,7 @@ function startShop(kind)
     shop.kind = kind
     shop.bought = 0
     shop.balance, shop.limit, shop.cost, shop.stopReason, shop.powderCap = nil, nil, nil, nil, nil
+    shop.wanted = wanted and wanted > 0 and math.floor(wanted) or nil -- nil = as many as fit
     startConversation()
 end
 
@@ -3346,3 +3408,6 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 For more information, please refer to <http://unlicense.org/>
 ]]
+
+-- The window and the QT button (LinkUI). Loaded last so it sees every trade table above.
+QTUI = require("qt2ui")

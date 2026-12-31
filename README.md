@@ -7,18 +7,44 @@
 A Windower addon for Final Fantasy XI that automates repetitive NPC trades.
 
 **Author:** Valok@Asura  
-**Version:** 2.3.0  
+**Version:** 3.0.0 (window by Linktri@Asura)  
 **Dependencies:** Requires the **TradeNPC** addon to be loaded. The `pull` options also require **Itemizer**.
 
 ## Installation
 
-1. Place `qt2.lua` in your `Windower/addons/qt2/` folder
+1. Place `qt2.lua`, `qt2ui.lua` and `linkui.lua` in your `Windower/addons/qt2/` folder (or clone the repo there)
 2. Load both required addons:
    ```
    //lua load tradenpc
    //lua load qt2
    ```
 3. Optionally add both to your `Windower/scripts/init.txt` for auto-loading
+
+## The window
+
+Click the **QT** button (it snaps into the row with Hub, EB2 and the other LinkUI buttons), or type `//qt2 ui`.
+The window shows the nearest NPC QT2 trades with or buys from, and changes as you walk between them:
+
+- **Affi, Dremi, Shiftrix:** every key item by tier (Tier 1, Tier 2, Tier 3, HELM, Ark Angels...), how many you own,
+  which are still missing, and a **Trade** button for each pop set with your item counts. A button is lit when you
+  have the items and still need the key item. Big sets (Ark Angels, Kirin, Reisenjima HELM) show "2/4 items";
+  hover the row to see the whole list.
+- **Sparks / Unity NPCs:** a **Buy** button for Acheron Shields or Prize Powder, and your sparks/accolades from the
+  last time QT2 bought something (the game only sends them when the shop opens).
+- **Any other QT2 NPC (Shami, voucher NPCs...):** each item it takes, with your count and a Trade button.
+
+| Control | What it does |
+|---|---|
+| Trade (left-click) | Trade that item or set once |
+| Trade (right-click) | Loop that trade, Count times |
+| Trade All / Loop | Same as `//qt2` and `//qt2 loop [Count]` |
+| Count | Click to type a number; `-` / `+` change it (right-click: by 10); right-click Count for **Max** (as many as you can). Also how many shields/powder Buy gets |
+| Pull | Pull pop items from satchel/sack/case first (needs Itemizer) |
+| Stop | End a loop or a purchase |
+| Auto | Open the window by itself when you walk up to a trade NPC (off by default) |
+| Owned | Hide key items you already have |
+
+Window settings are saved per character in `data/settings.xml` (not in the repo).
 
 ## Commands
 
@@ -35,9 +61,12 @@ A Windower addon for Final Fantasy XI that automates repetitive NPC trades.
 | `//qt2 alert` | Toggle the Abyssea ??? spawn alert (chat message, plus `alert.wav` from the qt2 folder if present) |
 | `//qt2 ex` | Toggle example mode (shows commands without executing) |
 | `//qt2 xyz` | Copy targeted NPC's coordinates to clipboard |
-| `//qt2 shield` | Buy Acheron Shields from the Sparks NPC without opening the menu, until inventory is full or sparks run out |
-| `//qt2 powder` | Buy Prize Powder from the Unity NPC without opening the menu, until inventory is full or accolades run out |
-| `//qt2 stop` | Stop buying shields/powder |
+| `//qt2 shield [#]` | Buy Acheron Shields from the Sparks NPC without opening the menu, until inventory is full or sparks run out (or # of them) |
+| `//qt2 powder [#]` | Buy Prize Powder from the Unity NPC without opening the menu, until inventory is full or accolades run out (or # of them) |
+| `//qt2 stop` | Stop a loop, or stop buying shields/powder |
+| `//qt2 ui` | Open or close the window |
+| `//qt2 button [reset]` | Show/hide the QT button, or move it back to the end of your button row |
+| `//qt2 "=<name>"` | Trade exactly that item or that set (by its group name, e.g. `//qt2 "=Blazewing"`); this is what the window's buttons use |
 | `//qt2 capture` | Toggle logging of NPC menu packets to `capture.log` (used to add menu skips) |
 | `//qt2 spam [item]` | Repeatedly use an item (e.g., Forbidden Keys) |
 
