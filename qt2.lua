@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "2.2.3"
+_addon.version = "2.3.0"
 _addon.command = "qt2"
 
 require("tables")
@@ -48,8 +48,8 @@ KEY_ITEM_POOLS = {
         "Gulltop's Shell", "Lydia's Vine", "Revetaur's Horn", "Tangata's Wing", "Vidala's Claw", "Vyala's Prey",
         "Wepwawet's Tooth"
     },
-    ZitahT2Incense = {"Brittlis's Ring", "Sandy's Lasher", "Umdhlebi's Flower"},
-    ZitahT2Shell = {"Ionos's Webbing", "Kamohoalii's Fin", "Nosoi's Feather"},
+    ZitahT3Incense = {"Brittlis's Ring", "Sandy's Lasher", "Umdhlebi's Flower"},
+    ZitahT3Shell = {"Ionos's Webbing", "Kamohoalii's Fin", "Nosoi's Feather"},
     RuaunT1 = {
         "Asida's Gel", "Bia's Glove", "Emputa's Wing", "Khon's Scepter", "Khun's Crown", "Ma's Lance",
         "Met's Ring", "Peirithoos's Hoof", "Ruea's Stone", "Sava Savanovic's Cape", "Tenodera's Scythe",
@@ -62,14 +62,33 @@ KEY_ITEM_POOLS = {
     }
 }
 
--- How each pool is named in the end-of-loop key item check
-KEY_ITEM_POOL_NAMES = {
-    ZitahT1 = "Zi'Tah Tier 1",
-    ZitahT2Incense = "Zi'Tah Tier 2 (Incense)",
-    ZitahT2Shell = "Zi'Tah Tier 2 (Shell)",
-    RuaunT1 = "Ru'Aun Tier 1",
-    ReisenjimaT1 = "Reisenjima Tier 1",
-}
+-- Key item tiers for the end-of-loop check: each NPC's key items are reported one line per tier.
+-- Pools give their tier to every key item in them.
+KEY_ITEM_TIER_ORDER = {"Tier 1", "Tier 2", "Tier 3", "Tier 1 HELM", "Tier 2 HELM", "HELM", "Ark Angels", "Heavenly Beasts", "Kirin"}
+KEY_ITEM_TIERS = {}
+local function setTier(tier, names)
+    for _, name in ipairs(names) do
+        KEY_ITEM_TIERS[name] = tier
+    end
+end
+-- Escha - Zi'Tah (Affi)
+setTier("Tier 1", {"ZitahT1"})
+setTier("Tier 2", {"Fleetstalker's Claw", "Shockmaw's Blubber", "Urmahlullu's Armor"})
+setTier("Tier 3", {"ZitahT3Incense", "ZitahT3Shell"})
+setTier("Tier 1 HELM", {"Coven's Dust", "Blazewing's Pincer", "Pazuzu's Blade Hilt"})
+setTier("Tier 2 HELM", {"Wrathare's Carrot"})
+-- Escha - Ru'Aun (Dremi)
+setTier("Tier 1", {"RuaunT1"})
+setTier("Tier 2", {"Amymone's Tooth", "Hanbi's Nail", "Kammavaca's Binding", "Naphula's Bracelet", "Palila's Talon", "Yilan's Scale"})
+setTier("Tier 3", {"Duke Vepar's Signet", "Pakecet's Blubber", "Vir'ava's Stalk"})
+setTier("Ark Angels", {"Ark Angel EV's Sash", "Ark Angel GK's Bangle", "Ark Angel HM's Coat", "Ark Angel MR's Buckle", "Ark Angel TT's Necklace"})
+setTier("Heavenly Beasts", {"Byakko's Pride", "Genbu's Honor", "Suzaku's Benefaction", "Seiryu's Nobility"})
+setTier("Kirin", {"Kirin's Fervor"})
+-- Reisenjima (Shiftrix)
+setTier("Tier 1", {"ReisenjimaT1"})
+setTier("Tier 2", {"Bashmu's Trinket", "Gajasimha's Mane", "Ironside's Maul", "Old Shuck's Tuft", "Sarsaok's Hoard", "Strophadia's Pearl"})
+setTier("Tier 3", {"Maju's Claw", "Neak's Treasure", "Yakshi's Scroll"})
+setTier("HELM", {"Albumen's Flower", "Erinys's Beak", "Onychophora's Soil", "Schah's Gambit", "Teles's Hymn", "Vinipata's Blade", "Zerde's Cup"})
 
 function ownsKeyItem(name)
     for i = 1, #ownedGeasFeteKeyItems do
@@ -93,7 +112,15 @@ function checkNPCKeyItems(npcName)
     if not npcName or npcName == "" then
         return
     end
-    local pools, keyItems = {}, {}
+    -- Every key item this NPC can give, grouped by tier
+    local byTier, seen, zoneName = {}, {}, nil
+    local function add(tier, name)
+        if not seen[name] then
+            seen[name] = true
+            byTier[tier] = byTier[tier] or {}
+            table.insert(byTier[tier], name)
+        end
+    end
     for _, tradeTable in pairs(tradeGroup) do
         local servesNPC = false
         for _, npc in ipairs(tradeTable.NPC or {}) do
@@ -102,23 +129,27 @@ function checkNPCKeyItems(npcName)
             end
         end
         if servesNPC then
+            zoneName = zoneName or tradeTable.keyItemZone
             for _, entry in ipairs(tradeTable) do
-                if entry.keyItemPool then
-                    pools[entry.keyItemPool] = true
+                if entry.keyItemPool and KEY_ITEM_POOLS[entry.keyItemPool] then
+                    for _, name in ipairs(KEY_ITEM_POOLS[entry.keyItemPool]) do
+                        add(KEY_ITEM_TIERS[entry.keyItemPool] or "Other", name)
+                    end
                 end
                 if entry.keyItem then
-                    keyItems[entry.keyItem] = true
+                    add(KEY_ITEM_TIERS[entry.keyItem] or "Other", entry.keyItem)
                 end
             end
         end
     end
-    if not next(pools) and not next(keyItems) then
+    if not next(byTier) then
         return -- This NPC doesn't give key items
     end
     suppressLensReminder = true
     getGeasFeteKeyItems()
     suppressLensReminder = false
 
+    local prefix = _addon.name .. ": " .. (zoneName and (zoneName .. " ") or "")
     local function report(label, names)
         local missing = {}
         for _, name in ipairs(names) do
@@ -126,31 +157,22 @@ function checkNPCKeyItems(npcName)
                 table.insert(missing, name)
             end
         end
-        if #missing == 0 then
-            windower.add_to_chat(chatColor, _addon.name .. ": " .. label .. ": all " .. #names .. " key item" .. (#names == 1 and "" or "s") .. " obtained.")
+        if #names == 1 then
+            windower.add_to_chat(chatColor, prefix .. label .. ": " .. names[1] .. (#missing == 0 and " obtained." or " still missing."))
+        elseif #missing == 0 then
+            windower.add_to_chat(chatColor, prefix .. label .. ": all " .. #names .. " key item" .. (#names == 1 and "" or "s") .. " obtained.")
         else
-            windower.add_to_chat(chatColor, _addon.name .. ": " .. label .. ": " .. #missing .. " of " .. #names .. " still missing: " .. table.concat(missing, ", ") .. ".")
+            windower.add_to_chat(chatColor, prefix .. label .. ": " .. #missing .. " of " .. #names .. " still missing: " .. table.concat(missing, ", ") .. ".")
         end
     end
 
-    local poolNames = {}
-    for poolName in pairs(pools) do
-        table.insert(poolNames, poolName)
-    end
-    table.sort(poolNames)
-    for _, poolName in ipairs(poolNames) do
-        if KEY_ITEM_POOLS[poolName] then
-            report(KEY_ITEM_POOL_NAMES[poolName] or poolName, KEY_ITEM_POOLS[poolName])
+    for _, tier in ipairs(KEY_ITEM_TIER_ORDER) do
+        if byTier[tier] then
+            report(tier, byTier[tier])
         end
     end
-
-    local single = {}
-    for name in pairs(keyItems) do
-        table.insert(single, name)
-    end
-    if #single > 0 then
-        table.sort(single)
-        report("Other " .. npcName .. " key items", single)
+    if byTier["Other"] then
+        report("Other", byTier["Other"])
     end
 end
 
@@ -930,52 +952,53 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                     end
 
                     if bagItems[bagItem].id > 0 and bagItems[bagItem].id == tradeList[itemNumber].id then
-                        if bags[b] == "inventory" then
-                            --if debug and not loops.calculationComplete then print("ID Match:", tempTableInventory[itemNumber].item) end
+                        -- Skip items you no longer need (key item owned, pool complete, wrong zone) in every bag,
+                        -- so the satchel and Mog House counts only include items you could still trade
 
-                            if tempTableInventory[itemNumber].keyItem ~= nil then -- Skip the item if the key item is specified and the player already has it
-                                keyItemNeeded = true
+                        if tempTableInventory[itemNumber].keyItem ~= nil then -- Skip the item if the key item is specified and the player already has it
+                            keyItemNeeded = true
 
-                                for i = 1, #ownedGeasFeteKeyItems do
-                                    if tempTableInventory[itemNumber].keyItem:lower() == ownedGeasFeteKeyItems[i].name:lower() then
-                                        keyItemNeeded = false
-                                        break
-                                    end
-                                end
-
-                                if not keyItemNeeded then
-                                    if debug then
-                                        print(
-                                            "Key item " ..
-                                                tempTableInventory[itemNumber].keyItem ..
-                                                    " already in possession. Skipping item"
-                                        )
-                                    end
+                            for i = 1, #ownedGeasFeteKeyItems do
+                                if tempTableInventory[itemNumber].keyItem:lower() == ownedGeasFeteKeyItems[i].name:lower() then
+                                    keyItemNeeded = false
                                     break
                                 end
                             end
 
-                            if tempTableInventory[itemNumber].keyItemPool and keyItemPoolComplete(tempTableInventory[itemNumber].keyItemPool) then
-                                if debug then
-                                    print("All " .. tempTableInventory[itemNumber].keyItemPool .. " key items owned. Skipping item")
-                                end
-                                break
-                            end
-
-                            if
-                                tempTableInventory[itemNumber].zone and
-                                    res.zones[windower.ffxi.get_info().zone].name ~= tempTableInventory[itemNumber].zone
-                             then
+                            if not keyItemNeeded then
                                 if debug then
                                     print(
-                                        "Excluding :" ..
-                                            tempTableInventory[itemNumber].item ..
-                                                ". It is intended for zone: " .. tempTableInventory[itemNumber].zone
+                                        "Key item " ..
+                                            tempTableInventory[itemNumber].keyItem ..
+                                                " already in possession. Skipping item"
                                     )
                                 end
                                 break
                             end
+                        end
 
+                        if tempTableInventory[itemNumber].keyItemPool and keyItemPoolComplete(tempTableInventory[itemNumber].keyItemPool) then
+                            if debug then
+                                print("All " .. tempTableInventory[itemNumber].keyItemPool .. " key items owned. Skipping item")
+                            end
+                            break
+                        end
+
+                        if
+                            tempTableInventory[itemNumber].zone and
+                                res.zones[windower.ffxi.get_info().zone].name ~= tempTableInventory[itemNumber].zone
+                         then
+                            if debug then
+                                print(
+                                    "Excluding :" ..
+                                        tempTableInventory[itemNumber].item ..
+                                            ". It is intended for zone: " .. tempTableInventory[itemNumber].zone
+                                )
+                            end
+                            break
+                        end
+
+                        if bags[b] == "inventory" then
                             tempTableInventory[itemNumber].count =
                                 tempTableInventory[itemNumber].count + bagItems[bagItem].count
                             inventoryItems = inventoryItems + bagItems[bagItem].count
@@ -1389,7 +1412,7 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
         end
 
         if inaccessibleItems > 0 then
-            windower.add_to_chat(chatColor, _addon.name .. ": Items in Mog House: " .. inaccessibleItems)
+            windower.add_to_chat(chatColor, _addon.name .. ": " .. inaccessibleItems .. (inaccessibleItems == 1 and " item" or " items") .. " for " .. currentTradeTargetName .. " in your Mog House storage (safe, storage, locker)")
         --windower.add_to_chat(chatColor, _addon.name .. ': ' .. inaccessibleItems .. ((availableItems == 1) and ' item' or ' items') .. ' in storage.')
         end
     end
@@ -2210,14 +2233,14 @@ local keyItemMenuTrade = nil -- textSkipTimer value of the trade whose menu was 
 -- key items already owned, one bit per slot; QT2 picks the lowest slot not yet owned.
 --   Tier 1 (menu 9702, captured at Shiftrix and Dremi): mask at offset 0x10, slots 0-11,
 --     slot n is option (n + 1) * 256.
---   Zi'Tah Tier 2 (captured at Affi: Shell menu 9703, Incense menu 9704): mask at offset 0x0C,
+--   Zi'Tah Tier 3 (captured at Affi: Shell menu 9703, Incense menu 9704): mask at offset 0x0C,
 --     slots 1-3, slot n is option n * 256.
 local KEY_ITEM_MENUS = {
     ReisenjimaT1 = {npc = "Shiftrix", menu = 9702, mask = 0x10, first = 0, last = 11, step = 1},
     RuaunT1 = {npc = "Dremi", menu = 9702, mask = 0x10, first = 0, last = 11, step = 1},
     ZitahT1 = {npc = "Affi", menu = 9702, mask = 0x10, first = 0, last = 11, step = 1},
-    ZitahT2Shell = {npc = "Affi", menu = 9703, mask = 0x0C, first = 1, last = 3, step = 0},
-    ZitahT2Incense = {npc = "Affi", menu = 9704, mask = 0x0C, first = 1, last = 3, step = 0},
+    ZitahT3Shell = {npc = "Affi", menu = 9703, mask = 0x0C, first = 1, last = 3, step = 0},
+    ZitahT3Incense = {npc = "Affi", menu = 9704, mask = 0x0C, first = 1, last = 3, step = 0},
 }
 
 local function u32le(data, offset)
@@ -2722,6 +2745,7 @@ tradeGroup.AbysseaChests = {
 }
 --]]
 tradeGroup.GeasFeteZitah = {
+    keyItemZone = "Zi'Tah", -- For the key item check
     -- Status: Untested (data checked against BG-Wiki and Windower resources)
     NPC = {
         {name = "Affi"}
@@ -2737,13 +2761,13 @@ tradeGroup.GeasFeteZitah = {
     [7] = {item = "Gravewood Log", exact = 1, group = "Blazewing", keyItem = "Blazewing's Pincer"},
     [8] = {item = "Ashweed", exact = 1, group = "Pazuzu", keyItem = "Pazuzu's Blade Hilt"},
     [9] = {item = "Duskcrawler", exact = 1, group = "Pazuzu", keyItem = "Pazuzu's Blade Hilt"},
-    -- Tier 3
+    -- Tier 2
     [10] = {item = "Riftborn Boulder", unique = true, exact = 5, keyItem = "Fleetstalker's Claw"},
     [11] = {item = "Beitetsu", unique = true, exact = 5, keyItem = "Shockmaw's Blubber"},
     [12] = {item = "Pluton", unique = true, exact = 5, keyItem = "Urmahlullu's Armor"},
-    -- Tier 2: each item can give one of three key items (picked in Affi's menu)
-    [13] = {item = "Ethereal Incense", unique = true, exact = 5, keyItemPool = "ZitahT2Incense"},
-    [14] = {item = "Ayapec's Shell", unique = true, exact = 5, keyItemPool = "ZitahT2Shell"},
+    -- Tier 3: each item can give one of three key items (picked in Affi's menu)
+    [13] = {item = "Ethereal Incense", unique = true, exact = 5, keyItemPool = "ZitahT3Incense"},
+    [14] = {item = "Ayapec's Shell", unique = true, exact = 5, keyItemPool = "ZitahT3Shell"},
     -- Tier 1 (BG-Wiki): any one of these; pick the NM in Affi's menu
     [15] = {item = "Fish Mithkabob", unique = true, exact = 6, keyItemPool = "ZitahT1"},
     [16] = {item = "Darksteel Ingot", unique = true, exact = 2, keyItemPool = "ZitahT1"},
@@ -2758,6 +2782,7 @@ tradeGroup.GeasFeteZitah = {
 }
 
 tradeGroup.GeasFeteRuann = {
+    keyItemZone = "Ru'Aun", -- For the key item check
     -- Status: Untested
     NPC = {
         {name = "Dremi"}
@@ -2821,6 +2846,7 @@ tradeGroup.GeasFeteRuann = {
 }
 
 tradeGroup.GeasFeteReisenjima = {
+    keyItemZone = "Reisenjima", -- For the key item check
     -- Status: Untested
     NPC = {
         {name = "Shiftrix"}
