@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "1.9.3"
+_addon.version = "1.9.4"
 _addon.command = "qt2"
 
 require("tables")
@@ -1617,11 +1617,11 @@ end
 -- Turn the player in place to face the nearest mob with this name. Returns true if turned.
 function faceMobByName(name, maxDistance)
     local me = windower.ffxi.get_mob_by_target("me")
-    if not me then
+    if not me or not me.x or not me.y or not windower.ffxi.turn then
         return false
     end
     for _, mob in pairs(windower.ffxi.get_mob_array()) do
-        if mob.valid_target and mob.name == name and mob.distance:sqrt() <= maxDistance then
+        if mob.valid_target and mob.name == name and mob.x and mob.y and mob.distance:sqrt() <= maxDistance then
             windower.ffxi.turn(-math.atan2(mob.y - me.y, mob.x - me.x))
             coroutine.sleep(0.3)
             return true
