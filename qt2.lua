@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "3.0.0"
+_addon.version = "3.1.0"
 _addon.command = "qt2"
 
 require("tables")
@@ -11,6 +11,7 @@ res = require("resources")
 exampleOnly = false
 debug = false
 fakeNPC = ""
+wantedKeyItem = nil -- //qt2 <item> for <key item>: pick this key item in the menu (next trade only)
 itemFilterExact = false -- "=Name": exactly that item or set (the window uses this)
 itemFilter = "" -- Set by //qt2 <item name>; only matching items are traded
 captureMenus = false -- //qt2 capture: log NPC menu packets to capture.log (for adding menu skips)
@@ -251,6 +252,7 @@ windower.register_event(
         reset()
         itemFilter = ""
         itemFilterExact = false
+        wantedKeyItem = nil
 
         if arg[1] and (arg[1]:lower() == "help" or arg[1] == "?") then
             printHelp()
@@ -390,7 +392,13 @@ function parseTradeArgs(args)
         local word = args[i]
         local lower = word:lower()
 
-        if lower == "loop" then
+        if lower == "for" and args[i + 1] then
+            -- Everything after "for" names the key item to pick in the NPC's menu
+            local rest = {}
+            for j = i + 1, #args do rest[#rest + 1] = args[j] end
+            wantedKeyItem = table.concat(rest, " "):gsub('^"(.*)"$', "%1")
+            break
+        elseif lower == "loop" then
             loops.requested = true
             if args[i + 1] and tonumber(args[i + 1]) then
                 loops.numberRequestedByUser = tonumber(args[i + 1])
@@ -2305,6 +2313,25 @@ local KEY_ITEM_MENUS = {
     ZitahT3Incense = {npc = "Affi", menu = 9704, mask = 0x0C, first = 1, last = 3, step = 0},
 }
 
+-- Position of a key item in its pool's menu (0-based): the pool's key items sorted by key item ID
+function keyItemMenuSlot(poolName, keyItemName)
+    local ids = {}
+    for _, name in ipairs(KEY_ITEM_POOLS[poolName] or {}) do
+        for id, ki in pairs(res.key_items) do
+            if ki.en and ki.en:lower() == name:lower() then
+                ids[#ids + 1] = {id = id, name = name}
+                break
+            end
+        end
+    end
+    table.sort(ids, function(a, b) return a.id < b.id end)
+    for i, k in ipairs(ids) do
+        if k.name:lower() == keyItemName:lower() then
+            return i - 1
+        end
+    end
+end
+
 local function u32le(data, offset)
     local a, b, c, d = data:byte(offset + 1, offset + 4)
     return a + b * 256 + c * 65536 + d * 16777216
@@ -2330,6 +2357,17 @@ local function answerKeyItemMenu(data, target)
     end
     if not slot then
         return false -- Nothing left to pick: show the menu so you can decide
+    end
+    -- A key item asked for by name (//qt2 <item> for <key item>, or the window): the menu lists the
+    -- pool's key items in key item ID order (checked against Affi and Dremi captures)
+    if wantedKeyItem then
+        local want = keyItemMenuSlot(lastTradeKeyItemPool, wantedKeyItem)
+        if want and math.floor(owned / 2 ^ (layout.first + want)) % 2 == 0 then
+            slot = layout.first + want
+        elseif want then
+            windower.add_to_chat(chatColor, _addon.name .. ": You already have " .. wantedKeyItem .. "; picking the next one you need.")
+        end
+        wantedKeyItem = nil
     end
     local zone = data:byte(0x2A + 1) + data:byte(0x2B + 1) * 256
     packets.inject(packets.new("outgoing", 0x05B, {

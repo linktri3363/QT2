@@ -7,7 +7,7 @@
 A Windower addon for Final Fantasy XI that automates repetitive NPC trades.
 
 **Author:** Valok@Asura  
-**Version:** 3.0.0 (window by Linktri@Asura)  
+**Version:** 3.1.0 (window by Linktri@Asura)  
 **Dependencies:** Requires the **TradeNPC** addon to be loaded. The `pull` options also require **Itemizer**.
 
 ## Installation
@@ -25,10 +25,11 @@ A Windower addon for Final Fantasy XI that automates repetitive NPC trades.
 Click the **QT** button (it snaps into the row with Hub, EB2 and the other LinkUI buttons), or type `//qt2 ui`.
 The window shows the nearest NPC QT2 trades with or buys from, and changes as you walk between them:
 
-- **Affi, Dremi, Shiftrix:** every key item by tier (Tier 1, Tier 2, Tier 3, HELM, Ark Angels...), how many you own,
-  which are still missing, and a **Trade** button for each pop set with your item counts. A button is lit when you
-  have the items and still need the key item. Big sets (Ark Angels, Kirin, Reisenjima HELM) show "2/4 items";
-  hover the row to see the whole list.
+- **Affi, Dremi, Shiftrix:** one row per NM, by tier (Tier 1, Tier 2, Tier 3, HELM, Ark Angels...): the NM on the
+  left with "owned" once you have its key item, and the items it needs with a **Trade** button on the right. A button
+  is lit when you have the items. For Tier 1 (and Zi'Tah Tier 3), where one pop item works for several NMs, the row
+  shows your best pop item and the Trade button gets *that NM's* key item. Hover a row to see every item that works.
+  Big sets (Ark Angels, Kirin, Reisenjima HELM) show "2/4 items ready"; hover for the list.
 - **Sparks / Unity NPCs:** a **Buy** button for Acheron Shields or Prize Powder, and your sparks/accolades from the
   last time QT2 bought something (the game only sends them when the shop opens).
 - **Any other QT2 NPC (Shami, voucher NPCs...):** each item it takes, with your count and a Trade button.
@@ -41,6 +42,7 @@ The window shows the nearest NPC QT2 trades with or buys from, and changes as yo
 | Count | Click to type a number; `-` / `+` change it (right-click: by 10); right-click Count for **Max** (as many as you can). Also how many shields/powder Buy gets |
 | Pull | Pull pop items from satchel/sack/case first (needs Itemizer) |
 | Stop | End a loop or a purchase |
+| Btn | Show or hide the QT button (same as `//qt2 button`) |
 | Auto | Open the window by itself when you walk up to a trade NPC (off by default) |
 | Owned | Hide key items you already have |
 
@@ -67,6 +69,7 @@ Window settings are saved per character in `data/settings.xml` (not in the repo)
 | `//qt2 ui` | Open or close the window |
 | `//qt2 button [reset]` | Show/hide the QT button, or move it back to the end of your button row |
 | `//qt2 "=<name>"` | Trade exactly that item or that set (by its group name, e.g. `//qt2 "=Blazewing"`); this is what the window's buttons use |
+| `//qt2 <item> for <key item>` | Pick that key item in the NPC's menu (e.g. `//qt2 fish mithkabob for Vidala's Claw`); without it QT2 picks the first one you don't have |
 | `//qt2 capture` | Toggle logging of NPC menu packets to `capture.log` (used to add menu skips) |
 | `//qt2 spam [item]` | Repeatedly use an item (e.g., Forbidden Keys) |
 

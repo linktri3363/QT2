@@ -149,8 +149,9 @@ local function run(cmd)
     if settings.pull and not cmd:find('shield') and not cmd:find('powder') and cmd ~= 'stop' then cmd = cmd .. ' pull' end
     windower.send_command('qt2 ' .. cmd)
 end
-local function tradeOnce(filter) run(filter and quoted(filter) or '') end
-local function tradeLoop(filter) run((filter and (quoted(filter) .. ' ') or '') .. 'loop' .. countWord()) end
+local function forWord(want) return want and (' for ' .. want) or '' end
+local function tradeOnce(filter, want) run((filter and quoted(filter) or '') .. forWord(want)) end
+local function tradeLoop(filter, want) run((filter and (quoted(filter) .. ' ') or '') .. 'loop' .. countWord() .. forWord(want)) end
 
 --------------------------------------------------------------------------------------------------
 -- Rows
@@ -230,6 +231,43 @@ local function keyItemPoolCompleteWith(pool, owns)
     return true
 end
 
+-- The NM a key item comes from: the set's group name (HELM, Ark Angels...), else the key item's
+-- name up to its last "'s" (Vidala's Claw -> Vidala, Duke Vepar's Signet -> Duke Vepar)
+local function nmName(keyItem, group)
+    if group then return group end
+    return keyItem:match("^(.*)'s ") or keyItem:match("^(.*) %S+$") or keyItem -- Aglaophotis Bud -> Aglaophotis
+end
+
+-- Left column: the NM and whether you have its key item. Right column: the items and the button.
+local LEFT = 24
+local function nmRow(nm, keyItem, owned, right, extra)
+    local left = owned and (DIM .. ui.pad(nm, LEFT - 8) .. '\\cr ' .. GREEN .. 'owned  \\cr')
+        or (GOLD .. ui.pad(nm, LEFT - 1) .. '\\cr ')
+    local row = {text = left .. (owned and '' or right), owned = owned, keyItem = keyItem}
+    for k, v in pairs(extra or {}) do row[k] = v end
+    if owned then row.button = nil end
+    return row
+end
+
+-- Items of a set as text for the right column (short names), and as a full list for the status line
+local function itemsText(entries, inv, bags)
+    local parts, full, ready, got = {}, {}, true, 0
+    local nameLen = #entries >= 2 and 12 or 20
+    for _, e in ipairs(entries) do
+        local n, extra = have(inv, bags, e)
+        local need = e.exact or 1
+        if n < need then ready = false else got = got + 1 end
+        local count = countText(n, need, settings.pull and extra or 0)
+        parts[#parts + 1] = WHITE .. ui.short(e.item, nameLen) .. '\\cr ' .. count
+        full[#full + 1] = WHITE .. e.item .. '\\cr ' .. count
+    end
+    local text = table.concat(parts, '  ')
+    if #entries >= 3 then
+        text = (got == #entries and GREEN or (got > 0 and GOLD or DIM)) .. got .. '/' .. #entries .. ' items ready\\cr' .. DIM .. ' (hover)\\cr'
+    end
+    return text, ready, #entries >= 3 and table.concat(full, '  ') or nil
+end
+
 local function geasRows(tables, inv, bags, owns)
     local rows = {}
     local zone
@@ -239,83 +277,77 @@ local function geasRows(tables, inv, bags, owns)
         for _, e in ipairs(t) do entries[#entries + 1] = e end
     end
     local sets = collectSets(entries)
-    local tiers = {}
-    local function tierOf(set)
-        return KEY_ITEM_TIERS[set.pool or set.keyItem or ''] or 'Other'
-    end
+
+    -- Sort the sets into tiers; pools keep their pop items together (gear pops last)
+    local tiers, poolItems = {}, {}
     for _, set in ipairs(sets) do
-        local tier = tierOf(set)
-        tiers[tier] = tiers[tier] or {}
-        table.insert(tiers[tier], set)
+        local tier = KEY_ITEM_TIERS[set.pool or set.keyItem or ''] or 'Other'
+        if not tiers[tier] then tiers[tier] = {list = {}, pools = {}} end
+        local T = tiers[tier]
+        if set.pool then
+            if not poolItems[set.pool] then
+                poolItems[set.pool] = {}
+                T.list[#T.list + 1] = {pool = set.pool}
+            end
+            table.insert(poolItems[set.pool], set.entries[1])
+        else
+            T.list[#T.list + 1] = set
+        end
     end
+
     local order = {}
     for _, t in ipairs(KEY_ITEM_TIER_ORDER) do order[#order + 1] = t end
     order[#order + 1] = 'Other'
     for _, tier in ipairs(order) do
-        local list = tiers[tier]
-        if list then
-            -- Key items in this tier (pools count every key item in them)
-            local all, seen, pools = {}, {}, {}
-            for _, set in ipairs(list) do
-                if set.pool and not pools[set.pool] then
-                    pools[set.pool] = true
-                    for _, n in ipairs(KEY_ITEM_POOLS[set.pool] or {}) do
-                        if not seen[n] then seen[n] = true; all[#all + 1] = n end
-                    end
-                elseif set.keyItem and not seen[set.keyItem] then
-                    seen[set.keyItem] = true; all[#all + 1] = set.keyItem
-                end
-            end
-            local got, missing = 0, {}
-            for _, n in ipairs(all) do
-                if owns(n) then got = got + 1 else missing[#missing + 1] = n end
-            end
-            local done = got == #all
-            rows[#rows + 1] = {head = true, text = WHITE .. (zone and (zone .. ' ') or '') .. tier .. '\\cr  ' ..
-                (done and (GREEN .. 'all ' .. #all .. ' owned') or (GOLD .. got .. '/' .. #all .. ' owned')) .. '\\cr'}
-            if not (done and settings.ui.hide_owned) then
-                -- Pools: say which key items are still missing, then one row per pop item
-                if next(pools) then
-                    if #missing > 0 then
-                        local poolMissing = {}
-                        for _, n in ipairs(missing) do
-                            for p in pairs(pools) do
-                                for _, pn in ipairs(KEY_ITEM_POOLS[p] or {}) do
-                                    if pn == n then poolMissing[#poolMissing + 1] = n end
-                                end
-                            end
-                        end
-                        if #poolMissing > 0 then
-                            -- A few names per line so they fit the row
-                            local line = ''
-                            local function flush()
-                                if line ~= '' then rows[#rows + 1] = {note = true, text = DIM .. 'Missing: \\cr' .. GOLD .. line .. '\\cr'} end
-                                line = ''
-                            end
-                            for _, n in ipairs(poolMissing) do
-                                if #line + #n + 2 > 52 then flush() end
-                                line = line == '' and n or (line .. ', ' .. n)
-                            end
-                            flush()
+        local T = tiers[tier]
+        if T then
+            local tierRows, total, got = {}, 0, 0
+            for _, item in ipairs(T.list) do
+                if item.pool then
+                    -- A pool: any pop item gives any of its key items (QT2 picks the one you clicked)
+                    local pops = poolItems[item.pool]
+                    local best, bestScore
+                    for _, e in ipairs(pops) do
+                        if not e.explicitOnly then
+                            local n = have(inv, bags, e)
+                            local score = math.min(1, n / (e.exact or 1)) + (n >= (e.exact or 1) and 1 or 0)
+                            if not best or score > bestScore then best, bestScore = e, score end
                         end
                     end
-                end
-                for _, set in ipairs(list) do
-                    local owned
-                    if set.pool then owned = keyItemPoolCompleteWith(set.pool, owns)
-                    else owned = set.keyItem and owns(set.keyItem) end
+                    best = best or pops[1]
+                    local right, ready = itemsText({best}, inv, bags)
+                    local full = {}
+                    for _, e in ipairs(pops) do
+                        local n, extra = have(inv, bags, e)
+                        full[#full + 1] = WHITE .. e.item .. '\\cr ' .. countText(n, e.exact or 1, settings.pull and extra or 0) ..
+                            (e.explicitOnly and (DIM .. ' (gear)\\cr') or '')
+                    end
+                    for _, ki in ipairs(KEY_ITEM_POOLS[item.pool] or {}) do
+                        local owned = owns(ki)
+                        total = total + 1
+                        if owned then got = got + 1 end
+                        if not (owned and settings.ui.hide_owned) then
+                            tierRows[#tierRows + 1] = nmRow(nmName(ki), ki, owned, right,
+                                {button = 'Trade', ready = ready, filter = best.item, want = ki,
+                                 detail = DIM .. 'Any of: \\cr' .. table.concat(full, '  ')})
+                        end
+                    end
+                else
+                    owned = item.keyItem and owns(item.keyItem) or false
+                    total = total + 1
+                    if owned then got = got + 1 end
                     if not (owned and settings.ui.hide_owned) then
-                        if set.pool then
-                            local row = setRow({entries = set.entries, gear = set.gear}, inv, bags, false)
-                            row.ready = row.ready and not owned
-                            row.owned = owned
-                            rows[#rows + 1] = row
-                        else
-                            rows[#rows + 1] = setRow(set, inv, bags, owned)
-                        end
+                        local right, ready, detail = itemsText(item.entries, inv, bags)
+                        tierRows[#tierRows + 1] = nmRow(nmName(item.keyItem or item.group or item.entries[1].item, item.group),
+                            item.keyItem, owned, right,
+                            {button = 'Trade', ready = ready, filter = item.group or item.entries[1].item, detail = detail})
                     end
                 end
             end
+            local done = got == total
+            rows[#rows + 1] = {head = true, text = WHITE .. (zone and (zone .. ' ') or '') .. tier .. '\\cr  ' ..
+                (done and (GREEN .. 'all ' .. total .. ' owned') or (GOLD .. got .. '/' .. total .. ' owned')) .. '\\cr'}
+            for _, r in ipairs(tierRows) do rows[#rows + 1] = r end
         end
     end
     return rows
@@ -422,7 +454,7 @@ local function clickRow(i, loop)
         say('Move within ' .. TRADE_RANGE .. ' yalms of ' .. state.npc .. ' to trade.')
         return
     end
-    if loop then tradeLoop(row.filter) else tradeOnce(row.filter) end
+    if loop then tradeLoop(row.filter, row.want) else tradeOnce(row.filter, row.want) end
 end
 
 local function setCount(n)
@@ -438,6 +470,9 @@ local function build()
     local small = settings.ui.font_size - 1
     add('bg', 0, 0, W, 10, {color = C.window, label = false})
     add('title', 0, 0, W, ROW_H + 2, {color = C.bar, text = 'QuickTrade 2'})
+    -- [Btn]: turns the QT button on or off (same as //qt2 button)
+    add('otbtn', W - 196, 2, 32, ROW_H - 2, {text = 'Btn', center = true, on_click = function()
+        QTUI.button_command(); render() end})
     add('auto', W - 160, 2, 44, ROW_H - 2, {text = 'Auto', center = true, on_click = function()
         settings.ui.auto_open = not settings.ui.auto_open; save()
         say('Window ' .. (settings.ui.auto_open and 'opens by itself near a trade NPC.' or 'opens only from the QT button.'))
@@ -480,11 +515,11 @@ local function build()
         windower.send_command('qt2 stop') end})
 
     add('help', PAD, Y_HELP, W - 2 * PAD, HELP_H, {color = C.help, size = small, visible = help_visible, text =
-        DIM .. 'Click Trade to trade once. Right-click Trade to loop it (Count times).\n' ..
-        'Count: click to type, - / + to change (right-click: 10 at a time), right-click it for Max.\n' ..
-        'Max (0) = as many as you can. Count also sets how many shields/powder Buy gets.\n' ..
-        'Pull takes pop items from your satchel/sack/case. Stop ends a loop or a purchase.\n' ..
-        '[Auto] opens this by a trade NPC  [Owned] hides owned key items  //qt2 ui opens it'})
+        DIM .. 'Trade: click = trade once, right-click = loop it (Count times).\n' ..
+        'Tier 1 / Tier 3: click an NM to get that key item. Hover big sets.\n' ..
+        'Count: click to type, -/+ (right-click: 10), right-click it = Max.\n' ..
+        'Count also sets how many shields/powder Buy gets. Pull: from bags.\n' ..
+        '[Btn] QT button on/off  [Auto] open near NPCs  [Owned] hide owned'})
 end
 
 local function statusText()
@@ -552,7 +587,8 @@ render = function()
     win:set_text('pull', (settings.pull and GOLD or DIM) .. 'Pull ' .. (settings.pull and 'on' or 'off') .. '\\cr')
     win:set_text('auto', (settings.ui.auto_open and GOLD or DIM) .. 'Auto\\cr')
     win:set_text('owned', (settings.ui.hide_owned and DIM .. 'Hidden' or GOLD .. 'Owned') .. '\\cr')
-    for _, id in ipairs({'auto', 'owned', 'helpbtn', 'close', 'minus', 'plus', 'pull'}) do
+    win:set_text('otbtn', (settings.ui.show_button ~= false and GOLD or DIM) .. 'Btn\\cr')
+    for _, id in ipairs({'otbtn', 'auto', 'owned', 'helpbtn', 'close', 'minus', 'plus', 'pull'}) do
         win:set_color(by_id[id], win:hover_color(by_id[id]))
     end
     win:set_color(by_id.all, win.hovered == 'all' and C.hover or C.go)
