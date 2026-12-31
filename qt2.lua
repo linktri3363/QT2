@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "3.1.1"
+_addon.version = "3.2.0"
 _addon.command = "qt2"
 
 require("tables")
@@ -51,8 +51,8 @@ KEY_ITEM_POOLS = {
         "Gulltop's Shell", "Lydia's Vine", "Revetaur's Horn", "Tangata's Wing", "Vidala's Claw", "Vyala's Prey",
         "Wepwawet's Tooth"
     },
-    ZitahT3Incense = {"Brittlis's Ring", "Sandy's Lasher", "Umdhlebi's Flower"},
-    ZitahT3Shell = {"Ionos's Webbing", "Kamohoalii's Fin", "Nosoi's Feather"},
+    ZitahT2Incense = {"Brittlis's Ring", "Sandy's Lasher", "Umdhlebi's Flower"},
+    ZitahT2Shell = {"Ionos's Webbing", "Kamohoalii's Fin", "Nosoi's Feather"},
     RuaunT1 = {
         "Asida's Gel", "Bia's Glove", "Emputa's Wing", "Khon's Scepter", "Khun's Crown", "Ma's Lance",
         "Met's Ring", "Peirithoos's Hoof", "Ruea's Stone", "Sava Savanovic's Cape", "Tenodera's Scythe",
@@ -76,8 +76,8 @@ local function setTier(tier, names)
 end
 -- Escha - Zi'Tah (Affi)
 setTier("Tier 1", {"ZitahT1"})
-setTier("Tier 2", {"Fleetstalker's Claw", "Shockmaw's Blubber", "Urmahlullu's Armor"})
-setTier("Tier 3", {"ZitahT3Incense", "ZitahT3Shell"})
+setTier("Tier 2", {"ZitahT2Incense", "ZitahT2Shell"})
+setTier("Tier 3", {"Fleetstalker's Claw", "Shockmaw's Blubber", "Urmahlullu's Armor"})
 setTier("Tier 1 HELM", {"Coven's Dust", "Blazewing's Pincer", "Pazuzu's Blade Hilt"})
 setTier("Tier 2 HELM", {"Wrathare's Carrot"})
 -- Escha - Ru'Aun (Dremi)
@@ -2303,14 +2303,14 @@ local keyItemMenuTrade = nil -- textSkipTimer value of the trade whose menu was 
 -- key items already owned, one bit per slot; QT2 picks the lowest slot not yet owned.
 --   Tier 1 (menu 9702, captured at Shiftrix and Dremi): mask at offset 0x10, slots 0-11,
 --     slot n is option (n + 1) * 256.
---   Zi'Tah Tier 3 (captured at Affi: Shell menu 9703, Incense menu 9704): mask at offset 0x0C,
+--   Zi'Tah Tier 2 (captured at Affi: Shell menu 9703, Incense menu 9704): mask at offset 0x0C,
 --     slots 1-3, slot n is option n * 256.
 local KEY_ITEM_MENUS = {
     ReisenjimaT1 = {npc = "Shiftrix", menu = 9702, mask = 0x10, first = 0, last = 11, step = 1},
     RuaunT1 = {npc = "Dremi", menu = 9702, mask = 0x10, first = 0, last = 11, step = 1},
     ZitahT1 = {npc = "Affi", menu = 9702, mask = 0x10, first = 0, last = 11, step = 1},
-    ZitahT3Shell = {npc = "Affi", menu = 9703, mask = 0x0C, first = 1, last = 3, step = 0},
-    ZitahT3Incense = {npc = "Affi", menu = 9704, mask = 0x0C, first = 1, last = 3, step = 0},
+    ZitahT2Shell = {npc = "Affi", menu = 9703, mask = 0x0C, first = 1, last = 3, step = 0},
+    ZitahT2Incense = {npc = "Affi", menu = 9704, mask = 0x0C, first = 1, last = 3, step = 0},
 }
 
 -- Position of a key item in its pool's menu (0-based): the pool's key items sorted by key item ID
@@ -2861,13 +2861,13 @@ tradeGroup.GeasFeteZitah = {
     [7] = {item = "Gravewood Log", exact = 1, group = "Blazewing", keyItem = "Blazewing's Pincer"},
     [8] = {item = "Ashweed", exact = 1, group = "Pazuzu", keyItem = "Pazuzu's Blade Hilt"},
     [9] = {item = "Duskcrawler", exact = 1, group = "Pazuzu", keyItem = "Pazuzu's Blade Hilt"},
-    -- Tier 2
+    -- Tier 3
     [10] = {item = "Riftborn Boulder", unique = true, exact = 5, keyItem = "Fleetstalker's Claw"},
     [11] = {item = "Beitetsu", unique = true, exact = 5, keyItem = "Shockmaw's Blubber"},
     [12] = {item = "Pluton", unique = true, exact = 5, keyItem = "Urmahlullu's Armor"},
-    -- Tier 3: each item can give one of three key items (picked in Affi's menu)
-    [13] = {item = "Ethereal Incense", unique = true, exact = 5, keyItemPool = "ZitahT3Incense"},
-    [14] = {item = "Ayapec's Shell", unique = true, exact = 5, keyItemPool = "ZitahT3Shell"},
+    -- Tier 2: each item can give one of three key items (picked in Affi's menu)
+    [13] = {item = "Ethereal Incense", unique = true, exact = 5, keyItemPool = "ZitahT2Incense"},
+    [14] = {item = "Ayapec's Shell", unique = true, exact = 5, keyItemPool = "ZitahT2Shell"},
     -- Tier 1 (BG-Wiki): any one of these; pick the NM in Affi's menu
     [15] = {item = "Fish Mithkabob", unique = true, exact = 6, keyItemPool = "ZitahT1"},
     [16] = {item = "Darksteel Ingot", unique = true, exact = 2, keyItemPool = "ZitahT1"},

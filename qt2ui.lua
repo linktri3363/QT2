@@ -51,7 +51,7 @@ local C = ui.palette({
 local WHITE, DIM, GOLD, GREEN, RED = ui.WHITE, ui.DIM, ui.GOLD, ui.GREEN, ui.RED
 local TRADE_RANGE = 6 -- TradeNPC trades within 6 yalms
 
-local state = {open = false, npc = nil, dist = nil, rows = {}, scroll = 0, typing = false, lastNPC = nil, msg = nil}
+local state = {pick = {}, open = false, npc = nil, dist = nil, rows = {}, scroll = 0, typing = false, lastNPC = nil, msg = nil}
 local input
 
 local function save() settings:save('all') end
@@ -307,33 +307,46 @@ local function geasRows(tables, inv, bags, owns)
             local tierRows, total, got = {}, 0, 0
             for _, item in ipairs(T.list) do
                 if item.pool then
-                    -- A pool: any pop item gives any of its key items (QT2 picks the one you clicked)
-                    local pops = poolItems[item.pool]
-                    local best, bestScore
-                    for _, e in ipairs(pops) do
-                        if not e.explicitOnly then
-                            local n = have(inv, bags, e)
-                            local score = math.min(1, n / (e.exact or 1)) + (n >= (e.exact or 1) and 1 or 0)
-                            if not best or score > bestScore then best, bestScore = e, score end
-                        end
-                    end
-                    best = best or pops[1]
-                    local right, ready = itemsText({best}, inv, bags)
-                    local full = {}
-                    for _, e in ipairs(pops) do
-                        local n, extra = have(inv, bags, e)
-                        full[#full + 1] = WHITE .. e.item .. '\\cr ' .. countText(n, e.exact or 1, settings.pull and extra or 0) ..
-                            (e.explicitOnly and (DIM .. ' (gear)\\cr') or '')
-                    end
-                    for _, ki in ipairs(KEY_ITEM_POOLS[item.pool] or {}) do
-                        local owned = owns(ki)
+                    -- A pool (like BG-Wiki's table): its NMs on the left, and on the right every pop set
+                    -- that works for any of them ("or" between), each with its own Trade button.
+                    -- Click an NM's name to choose which key item Trade gets.
+                    local pops = {}
+                    for _, e in ipairs(poolItems[item.pool]) do if not e.explicitOnly then pops[#pops + 1] = e end end
+                    for _, e in ipairs(poolItems[item.pool]) do if e.explicitOnly then pops[#pops + 1] = e end end
+                    local kis = KEY_ITEM_POOLS[item.pool] or {}
+                    local complete = true
+                    for _, ki in ipairs(kis) do
                         total = total + 1
-                        if owned then got = got + 1 end
-                        if not (owned and settings.ui.hide_owned) then
-                            tierRows[#tierRows + 1] = nmRow(nmName(ki), ki, owned, right,
-                                {button = 'Trade', ready = ready, filter = best.item, want = ki,
-                                 detail = DIM .. 'Any of: \\cr' .. table.concat(full, '  ')})
+                        if owns(ki) then got = got + 1 else complete = false end
+                    end
+                    local pick = state.pick[item.pool]
+                    if pick and owns(pick) then pick = nil; state.pick[item.pool] = nil end
+                    local shown = {}
+                    for _, ki in ipairs(kis) do
+                        if not (owns(ki) and settings.ui.hide_owned) then shown[#shown + 1] = ki end
+                    end
+                    for r = 1, math.max(#shown, #pops) do
+                        local ki, e = shown[r], pops[r]
+                        local owned = ki and owns(ki) or false
+                        local left
+                        if not ki then
+                            left = string.rep(' ', LEFT)
+                        elseif owned then
+                            left = '  ' .. DIM .. ui.pad(nmName(ki), LEFT - 10) .. '\\cr ' .. GREEN .. 'owned  \\cr'
+                        else
+                            left = (pick == ki and (GREEN .. '> ') or '  ') .. GOLD .. ui.pad(nmName(ki), LEFT - 3) .. '\\cr '
                         end
+                        local right, ready = '', false
+                        if e then
+                            local n, extra = have(inv, bags, e)
+                            local need = e.exact or 1
+                            ready = n >= need and not complete
+                            right = (r > 1 and (DIM .. 'or \\cr') or '   ') .. WHITE .. ui.short(e.item, 18) .. '\\cr ' ..
+                                countText(n, need, settings.pull and extra or 0) .. (e.explicitOnly and (DIM .. ' gear\\cr') or '')
+                        end
+                        tierRows[#tierRows + 1] = {text = left .. right, owned = owned, picked = ki and pick == ki,
+                            pool = item.pool, pickKI = ki and not owned and ki or nil,
+                            button = e and 'Trade' or nil, ready = ready, filter = e and e.item, wantPool = item.pool}
                     end
                 else
                     owned = item.keyItem and owns(item.keyItem) or false
@@ -457,7 +470,8 @@ local function clickRow(i, loop)
         say('Move within ' .. TRADE_RANGE .. ' yalms of ' .. state.npc .. ' to trade.')
         return
     end
-    if loop then tradeLoop(row.filter, row.want) else tradeOnce(row.filter, row.want) end
+    local want = row.want or (row.wantPool and state.pick[row.wantPool])
+    if loop then tradeLoop(row.filter, want) else tradeOnce(row.filter, want) end
 end
 
 local function setCount(n)
@@ -490,7 +504,13 @@ local function build()
 
     for i = 1, ROWS do
         local y = Y_LIST + (i - 1) * (ROW_H + 2)
-        add('row' .. i, PAD, y, W - 2 * PAD - BTN_W - GAP, ROW_H, {color = C.entry, size = small})
+        add('row' .. i, PAD, y, W - 2 * PAD - BTN_W - GAP, ROW_H, {color = C.entry, size = small, on_click = function()
+            local row = state.rows[state.scroll + i]
+            if row and row.pickKI then
+                state.pick[row.pool] = state.pick[row.pool] ~= row.pickKI and row.pickKI or nil
+                QTUI.refresh()
+            end
+        end})
         add('rbtn' .. i, W - PAD - BTN_W, y, BTN_W, ROW_H, {center = true,
             on_click = function() clickRow(i, false) end,
             on_right = function() clickRow(i, true) end})
@@ -519,7 +539,7 @@ local function build()
 
     add('help', PAD, Y_HELP, W - 2 * PAD, HELP_H, {color = C.help, size = small, visible = help_visible, text =
         DIM .. 'Trade: click = trade once, right-click = loop it (Count times).\n' ..
-        'Tier 1 / Tier 3: click an NM to get that key item. Hover big sets.\n' ..
+        'Tier 1/2 lists: click an NM to choose it, then Trade any pop set.\n' ..
         'Count: click to type, -/+ (right-click: 10), right-click it = Max.\n' ..
         'Count also sets how many shields/powder Buy gets. Pull: from bags.\n' ..
         '[Btn] QT button on/off  [Auto] open near NPCs  [Owned] hide owned'})
@@ -530,6 +550,11 @@ local function statusText()
     local i = win.hovered and tonumber(win.hovered:match('^r[a-z]*(%d+)$') or '')
     local hov = i and state.rows[state.scroll + i]
     if hov and hov.detail then return hov.detail end
+    if hov and hov.wantPool then
+        local p = state.pick[hov.wantPool]
+        return p and (GOLD .. 'Trade gets ' .. p .. '\\cr' .. DIM .. '  (click the name again to clear)\\cr')
+            or (DIM .. 'Trade gets the first key item you don\'t have. Click an NM to choose.\\cr')
+    end
     local st = qt2Status and qt2Status() or {}
     if st.shopping then
         return GOLD .. 'Buying ' .. (st.shopKind == 'shield' and 'Acheron Shields' or 'Prize Powder') .. '... ' ..
@@ -568,7 +593,8 @@ render = function()
         bw.visible = row ~= nil and row.button ~= nil
         if row then
             rw.label:text(row.text or '')
-            win:set_color(rw, row.head and C.head or (row.owned and C.owned or (row.note and C.window or C.entry)))
+            win:set_color(rw, row.head and C.head or (row.picked and C.active or
+                (win.hovered == rw.id and row.pickKI and C.hover or (row.owned and C.owned or (row.note and C.window or C.entry)))))
             if row.button then
                 local lit = row.ready
                 win:set_text('rbtn' .. i, (lit and GOLD or DIM) .. row.button .. '\\cr')

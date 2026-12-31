@@ -7,7 +7,7 @@
 A Windower addon for Final Fantasy XI that automates repetitive NPC trades.
 
 **Author:** Valok@Asura  
-**Version:** 3.1.1 (window by Linktri@Asura)  
+**Version:** 3.2.0 (window by Linktri@Asura)  
 **Dependencies:** Requires the **TradeNPC** addon to be loaded. The `pull` options also require **Itemizer**.
 
 ## Installation
@@ -27,8 +27,10 @@ The window shows the nearest NPC QT2 trades with or buys from, and changes as yo
 
 - **Affi, Dremi, Shiftrix:** one row per NM, by tier (Tier 1, Tier 2, Tier 3, HELM, Ark Angels...): the NM on the
   left with "owned" once you have its key item, and the items it needs with a **Trade** button on the right. A button
-  is lit when you have the items. For Tier 1 (and Zi'Tah Tier 3), where one pop item works for several NMs, the row
-  shows your best pop item and the Trade button gets *that NM's* key item. Hover a row to see every item that works.
+  is lit when you have the items. For Tier 1 (and Zi'Tah Tier 2), where any pop set works for any NM in the list, it's laid
+  out like BG-Wiki: the NMs on the left and every pop set on the right ("or" between), each with a Trade button.
+  Click an NM's name to choose which key item Trade gets (click again to clear); otherwise QT2 picks the first one
+  you don't have.
   Big sets (Ark Angels, Kirin, Reisenjima HELM) show "2/4 items ready"; hover for the list.
 - **Sparks / Unity NPCs:** a **Buy** button for Acheron Shields or Prize Powder, and your sparks/accolades from the
   last time QT2 bought something (the game only sends them when the shop opens).
@@ -84,7 +86,7 @@ Window settings are saved per character in `data/settings.xml` (not in the repo)
 - **A.M.A.N. Reclaimer** — JSE Capes (with auto-confirm)
 - **Temenos Furnace** — Auge Scintistone (Alabaster Matter, Murky Matter and one of each shard; with auto-confirm)
 - **Domain Invasion** — Refractive Crystals
-- **Geas Fete** — Pop items for Escha/Reisenjima NMs. Escha - Zi'Tah (Affi) covers Tier 1 (Carapace Gorget, Flame Blade and Holy Sword only when named), Tier 2 (Riftborn Boulder, Beitetsu, Pluton), Tier 3 (Ethereal Incense / Ayapec's Shell, each skipped once its three key items are owned), the Tier 1 HELM pairs and Wrathare (Tier 2 HELM). Escha - Ru'Aun (Dremi) covers Tier 1 (Turtle Bangles only when named), Tier 2, Tier 3, the Ark Angels, the Heavenly Beasts and Kirin; Warder of Courage needs the ten nazar key items, which can't be traded. Reisenjima (Shiftrix) covers Tier 1, Tier 2 coffers, Tier 3 and all seven HELM NMs; the Tier 1 gear pops (Darksteel Buckler, Gold Obi, Gold Bangles, Demon's Knife) are only traded when named, e.g. `//qt2 gold obi`. After each trade QT2 picks the first key item you don't have yet. Tier 1 key item menus at Shiftrix, Dremi and Affi, and Affi's Tier 3 menus (Ethereal Incense and Ayapec's Shell), are hidden and answered directly (Affi's Tier 1 not yet confirmed in game); any other menu stays on screen for you to pick. If no key item arrives within 5 seconds of a hidden pick, QT2 shows the menu so you can choose. `//qt2 loop` keeps going until every key item those items can give is owned, then stops and checks every key item that NPC can give, one line per tier (Tier 1, Tier 2, Tier 3, HELM...): each line either confirms they're all obtained or lists the ones still missing. The same check runs when you trade with nothing to trade ("No trades found"), so a plain `//qt2` at a Geas Fete NPC tells you what you still need
+- **Geas Fete** — Pop items for Escha/Reisenjima NMs. Escha - Zi'Tah (Affi) covers Tier 1 (Carapace Gorget, Flame Blade and Holy Sword only when named), Tier 2 (Ethereal Incense / Ayapec's Shell, each skipped once its three key items are owned), Tier 3 (Riftborn Boulder, Beitetsu, Pluton), the Tier 1 HELM pairs and Wrathare (Tier 2 HELM). Escha - Ru'Aun (Dremi) covers Tier 1 (Turtle Bangles only when named), Tier 2, Tier 3, the Ark Angels, the Heavenly Beasts and Kirin; Warder of Courage needs the ten nazar key items, which can't be traded. Reisenjima (Shiftrix) covers Tier 1, Tier 2 coffers, Tier 3 and all seven HELM NMs; the Tier 1 gear pops (Darksteel Buckler, Gold Obi, Gold Bangles, Demon's Knife) are only traded when named, e.g. `//qt2 gold obi`. After each trade QT2 picks the first key item you don't have yet. Tier 1 key item menus at Shiftrix, Dremi and Affi, and Affi's Tier 2 menus (Ethereal Incense and Ayapec's Shell), are hidden and answered directly (Affi's Tier 1 not yet confirmed in game); any other menu stays on screen for you to pick. If no key item arrives within 5 seconds of a hidden pick, QT2 shows the menu so you can choose. `//qt2 loop` keeps going until every key item those items can give is owned, then stops and checks every key item that NPC can give, one line per tier (Tier 1, Tier 2, Tier 3, HELM...): each line either confirms they're all obtained or lists the ones still missing. The same check runs when you trade with nothing to trade ("No trades found"), so a plain `//qt2` at a Geas Fete NPC tells you what you still need
 - **Abyssea** — NM pop items and Sturdy Pyxis (Forbidden Keys)
 - **Trust Ciphers** — Gondebaud and other cipher NPCs
 - **Mog Garden** — Mineral Vein, Arboreal Grove
