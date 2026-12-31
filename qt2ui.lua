@@ -307,46 +307,66 @@ local function geasRows(tables, inv, bags, owns)
             local tierRows, total, got = {}, 0, 0
             for _, item in ipairs(T.list) do
                 if item.pool then
-                    -- A pool (like BG-Wiki's table): its NMs on the left, and on the right every pop set
-                    -- that works for any of them ("or" between), each with its own Trade button.
-                    -- Click an NM's name to choose which key item Trade gets.
+                    -- A pool: one of several key items from the same pop items, picked in the NPC's menu.
+                    -- Every NM gets its own row and Trade button, which trades a pop set you have and
+                    -- asks for that NM's key item.
                     local pops = {}
                     for _, e in ipairs(poolItems[item.pool]) do if not e.explicitOnly then pops[#pops + 1] = e end end
-                    for _, e in ipairs(poolItems[item.pool]) do if e.explicitOnly then pops[#pops + 1] = e end end
+                    local gear = {}
+                    for _, e in ipairs(poolItems[item.pool]) do if e.explicitOnly then gear[#gear + 1] = e end end
+                    -- The pop set Trade uses: the first one you have (gear pops only when named by hand)
+                    local use
+                    for _, e in ipairs(pops) do
+                        if have(inv, bags, e) >= (e.exact or 1) then use = e break end
+                    end
                     local kis = KEY_ITEM_POOLS[item.pool] or {}
-                    local complete = true
                     for _, ki in ipairs(kis) do
                         total = total + 1
-                        if owns(ki) then got = got + 1 else complete = false end
+                        if owns(ki) then got = got + 1 end
                     end
-                    local pick = state.pick[item.pool]
-                    if pick and owns(pick) then pick = nil; state.pick[item.pool] = nil end
-                    local shown = {}
-                    for _, ki in ipairs(kis) do
-                        if not (owns(ki) and settings.ui.hide_owned) then shown[#shown + 1] = ki end
+                    local function nmLeft(ki)
+                        if owns(ki) then return DIM .. ui.pad(nmName(ki), LEFT - 8) .. '\\cr ' .. GREEN .. 'owned  \\cr' end
+                        return GOLD .. ui.pad(nmName(ki), LEFT - 1) .. '\\cr '
                     end
-                    for r = 1, math.max(#shown, #pops) do
-                        local ki, e = shown[r], pops[r]
-                        local owned = ki and owns(ki) or false
-                        local left
-                        if not ki then
-                            left = string.rep(' ', LEFT)
-                        elseif owned then
-                            left = '  ' .. DIM .. ui.pad(nmName(ki), LEFT - 10) .. '\\cr ' .. GREEN .. 'owned  \\cr'
-                        else
-                            left = (pick == ki and (GREEN .. '> ') or '  ') .. GOLD .. ui.pad(nmName(ki), LEFT - 3) .. '\\cr '
+                    local function popText(e, first)
+                        local n, extra = have(inv, bags, e)
+                        local t = (first and '   ' or (DIM .. 'or \\cr')) .. WHITE .. ui.short(e.item, 18) .. '\\cr ' ..
+                            countText(n, e.exact or 1, settings.pull and extra or 0) .. (e.explicitOnly and (DIM .. ' gear\\cr') or '')
+                        return owns and t or t
+                    end
+                    if #pops <= 1 then
+                        -- One pop item for this pool (Zi'Tah Tier 2): 1:1 rows, sorted with the tier's other NMs below
+                        local e = pops[1] or gear[1]
+                        for _, ki in ipairs(kis) do
+                            local owned = owns(ki)
+                            if not (owned and settings.ui.hide_owned) then
+                                local right = e and (popText(e, true):gsub('^   ', '')) or ''
+                                if owned then right = DIM .. (right:gsub('\\cs%(%d+,%d+,%d+%)', ''):gsub('\\cr', '')) .. '\\cr' end
+                                tierRows[#tierRows + 1] = {text = nmLeft(ki) .. right, owned = owned, sortName = nmName(ki),
+                                    button = 'Trade', ready = not owned and use ~= nil, filter = e and e.item, want = ki}
+                            end
                         end
-                        local right, ready = '', false
-                        if e then
-                            local n, extra = have(inv, bags, e)
-                            local need = e.exact or 1
-                            ready = n >= need and not complete
-                            right = (r > 1 and (DIM .. 'or \\cr') or '   ') .. WHITE .. ui.short(e.item, 18) .. '\\cr ' ..
-                                countText(n, need, settings.pull and extra or 0) .. (e.explicitOnly and (DIM .. ' gear\\cr') or '')
+                    else
+                        -- Several pop sets (Tier 1): NMs down the left, every pop set that works down the right
+                        -- ("or" between, like BG-Wiki), and a Trade button on every NM
+                        local all = {}
+                        for _, e in ipairs(pops) do all[#all + 1] = e end
+                        for _, e in ipairs(gear) do all[#all + 1] = e end
+                        local shown = {}
+                        for _, ki in ipairs(kis) do
+                            if not (owns(ki) and settings.ui.hide_owned) then shown[#shown + 1] = ki end
                         end
-                        tierRows[#tierRows + 1] = {text = left .. right, owned = owned, picked = ki and pick == ki,
-                            pool = item.pool, pickKI = ki and not owned and ki or nil,
-                            button = e and 'Trade' or nil, ready = ready, filter = e and e.item, wantPool = item.pool}
+                        local usage = DIM .. 'Trade uses \\cr' .. (use and (WHITE .. use.item .. '\\cr') or (RED .. 'none - you need one of these sets\\cr')) ..
+                            DIM .. '  (gear pops only by hand: //qt2 holy sword for <key item>)\\cr'
+                        for r = 1, math.max(#shown, #all) do
+                            local ki, e = shown[r], all[r]
+                            local owned = ki and owns(ki) or false
+                            local left = ki and nmLeft(ki) or string.rep(' ', LEFT)
+                            local right = e and popText(e, r == 1) or ''
+                            tierRows[#tierRows + 1] = {text = left .. right, owned = owned, noSort = true,
+                                button = ki and 'Trade' or nil, ready = ki and not owned and use ~= nil,
+                                filter = use and use.item, want = ki, detail = ki and usage or nil}
+                        end
                     end
                 else
                     owned = item.keyItem and owns(item.keyItem) or false
@@ -359,6 +379,15 @@ local function geasRows(tables, inv, bags, owns)
                             {button = 'Trade', ready = ready, filter = item.group or item.entries[1].item, detail = detail})
                     end
                 end
+            end
+            -- 1:1 pool rows (Zi'Tah Tier 2) read best sorted by NM, like BG-Wiki
+            local sortable = {}
+            for idx, r in ipairs(tierRows) do if r.sortName then sortable[#sortable + 1] = idx end end
+            if #sortable > 1 then
+                local list = {}
+                for _, idx in ipairs(sortable) do list[#list + 1] = tierRows[idx] end
+                table.sort(list, function(x, y) return x.sortName < y.sortName end)
+                for k, idx in ipairs(sortable) do tierRows[idx] = list[k] end
             end
             local done = got == total
             rows[#rows + 1] = {head = true, text = WHITE .. (zone and (zone .. ' ') or '') .. tier .. '\\cr  ' ..
@@ -539,7 +568,7 @@ local function build()
 
     add('help', PAD, Y_HELP, W - 2 * PAD, HELP_H, {color = C.help, size = small, visible = help_visible, text =
         DIM .. 'Trade: click = trade once, right-click = loop it (Count times).\n' ..
-        'Tier 1/2 lists: click an NM to choose it, then Trade any pop set.\n' ..
+        'Each NM\'s Trade gets that NM\'s key item. Hover rows for details.\n' ..
         'Count: click to type, -/+ (right-click: 10), right-click it = Max.\n' ..
         'Count also sets how many shields/powder Buy gets. Pull: from bags.\n' ..
         '[Btn] QT button on/off  [Auto] open near NPCs  [Owned] hide owned'})
@@ -550,11 +579,7 @@ local function statusText()
     local i = win.hovered and tonumber(win.hovered:match('^r[a-z]*(%d+)$') or '')
     local hov = i and state.rows[state.scroll + i]
     if hov and hov.detail then return hov.detail end
-    if hov and hov.wantPool then
-        local p = state.pick[hov.wantPool]
-        return p and (GOLD .. 'Trade gets ' .. p .. '\\cr' .. DIM .. '  (click the name again to clear)\\cr')
-            or (DIM .. 'Trade gets the first key item you don\'t have. Click an NM to choose.\\cr')
-    end
+
     local st = qt2Status and qt2Status() or {}
     if st.shopping then
         return GOLD .. 'Buying ' .. (st.shopKind == 'shield' and 'Acheron Shields' or 'Prize Powder') .. '... ' ..

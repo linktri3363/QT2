@@ -7,7 +7,7 @@
 A Windower addon for Final Fantasy XI that automates repetitive NPC trades.
 
 **Author:** Valok@Asura  
-**Version:** 3.2.0 (window by Linktri@Asura)  
+**Version:** 3.3.0 (window by Linktri@Asura)  
 **Dependencies:** Requires the **TradeNPC** addon to be loaded. The `pull` options also require **Itemizer**.
 
 ## Installation
@@ -29,8 +29,9 @@ The window shows the nearest NPC QT2 trades with or buys from, and changes as yo
   left with "owned" once you have its key item, and the items it needs with a **Trade** button on the right. A button
   is lit when you have the items. For Tier 1 (and Zi'Tah Tier 2), where any pop set works for any NM in the list, it's laid
   out like BG-Wiki: the NMs on the left and every pop set on the right ("or" between), each with a Trade button.
-  Click an NM's name to choose which key item Trade gets (click again to clear); otherwise QT2 picks the first one
-  you don't have.
+  Every NM has its own Trade button: it trades the first pop set you have and gets that NM's key item. (Gear pops are
+  only traded when you name them: `//qt2 holy sword for Vidala's Claw`.) Zi'Tah Tier 2 is 1:1, like BG-Wiki: Ethereal
+  Incense for Brittlis, Sandy and Umdhlebi, Ayapec's Shell for Ionos, Kamohoalii and Nosoi.
   Big sets (Ark Angels, Kirin, Reisenjima HELM) show "2/4 items ready"; hover for the list.
 - **Sparks / Unity NPCs:** a **Buy** button for Acheron Shields or Prize Powder, and your sparks/accolades from the
   last time QT2 bought something (the game only sends them when the shop opens).
