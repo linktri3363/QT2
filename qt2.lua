@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "3.1.0"
+_addon.version = "3.1.1"
 _addon.command = "qt2"
 
 require("tables")

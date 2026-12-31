@@ -41,7 +41,7 @@ local Y_LIST = Y_NPC + ROW_H + GAP
 local Y_STATUS = Y_LIST + ROWS * (ROW_H + 2) + 2
 local Y_BAR = Y_STATUS + ROW_H + GAP
 local Y_HELP = Y_BAR + ROW_H + GAP
-local HELP_H = 64
+local HELP_H = 84
 
 local C = ui.palette({
     head = {255, 38, 48, 66},
@@ -233,19 +233,22 @@ end
 
 -- The NM a key item comes from: the set's group name (HELM, Ark Angels...), else the key item's
 -- name up to its last "'s" (Vidala's Claw -> Vidala, Duke Vepar's Signet -> Duke Vepar)
+local NM_NAMES = {["Alpluachra, Bucca & Puca"] = "Alpluachra"} -- Shorter names for the window
 local function nmName(keyItem, group)
-    if group then return group end
+    if group then return NM_NAMES[group] or group end
     return keyItem:match("^(.*)'s ") or keyItem:match("^(.*) %S+$") or keyItem -- Aglaophotis Bud -> Aglaophotis
 end
 
 -- Left column: the NM and whether you have its key item. Right column: the items and the button.
 local LEFT = 24
 local function nmRow(nm, keyItem, owned, right, extra)
+    -- Owned NMs still show their items (dimmed) and a Trade button that stays off
     local left = owned and (DIM .. ui.pad(nm, LEFT - 8) .. '\\cr ' .. GREEN .. 'owned  \\cr')
         or (GOLD .. ui.pad(nm, LEFT - 1) .. '\\cr ')
-    local row = {text = left .. (owned and '' or right), owned = owned, keyItem = keyItem}
+    local row = {text = left .. (owned and (DIM .. (right:gsub('\\cs%(%d+,%d+,%d+%)', ''):gsub('\\cr', '')) .. '\\cr') or right),
+        owned = owned, keyItem = keyItem}
     for k, v in pairs(extra or {}) do row[k] = v end
-    if owned then row.button = nil end
+    if owned then row.ready = false end
     return row
 end
 
