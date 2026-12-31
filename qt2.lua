@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "2.2.1"
+_addon.version = "2.2.2"
 _addon.command = "qt2"
 
 require("tables")
@@ -1349,6 +1349,9 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
 
     if #groups > 0 and tradeCommand == "tradenpc" and inventoryItems > 0 and (not loops.requested or loops.allowed) then
         windower.add_to_chat(chatColor, _addon.name .. ": No complete item set in inventory for " .. currentTradeTargetName)
+        if not (loops.allowed and loops.current > 0) then -- A finished loop does its own check below
+            reportLoopKeyItems(currentTradeTargetName)
+        end
     end
 
     if pullEnabled and not itemsPulled and availableItems == 0 and not loops.allowed then
@@ -1360,6 +1363,9 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
             (not pullEnabled or (pullEnabled and not itemsPulled))
      then
         windower.add_to_chat(chatColor, _addon.name .. ": No trades found in inventory for " .. currentTradeTargetName)
+        if not (loops.allowed and loops.current > 0) then -- A finished loop does its own check below
+            reportLoopKeyItems(currentTradeTargetName)
+        end
     end
 
     if lastTradeTargetName ~= currentTradeTargetName and (not loops.requested or loops.allowed) then
