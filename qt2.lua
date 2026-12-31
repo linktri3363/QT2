@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "2.1.0"
+_addon.version = "2.2.0"
 _addon.command = "qt2"
 
 require("tables")
@@ -37,6 +37,7 @@ lastTradeTargetName = ""
 ownedKeyItems = {}
 ownedGeasFeteKeyItems = {}
 tribulensOrRadialensFound = false
+suppressLensReminder = false -- Set while the end-of-loop check refreshes key items
 lastTradeKeyItemPool = nil -- keyItemPool of the last item QT2 traded (for the key item menu skip)
 
 -- Trades that can give any one of several key items (picked in the NPC's menu).
@@ -61,6 +62,15 @@ KEY_ITEM_POOLS = {
     }
 }
 
+-- How each pool is named in the end-of-loop key item check
+KEY_ITEM_POOL_NAMES = {
+    ZitahT1 = "Zi'Tah Tier 1",
+    ZitahT2Incense = "Zi'Tah Tier 2 (Incense)",
+    ZitahT2Shell = "Zi'Tah Tier 2 (Shell)",
+    RuaunT1 = "Ru'Aun Tier 1",
+    ReisenjimaT1 = "Reisenjima Tier 1",
+}
+
 function ownsKeyItem(name)
     for i = 1, #ownedGeasFeteKeyItems do
         if ownedGeasFeteKeyItems[i].name:lower() == name:lower() then
@@ -68,6 +78,51 @@ function ownsKeyItem(name)
         end
     end
     return false
+end
+
+-- After a loop: check the key items it was trading for and say which, if any, are still missing.
+-- pools and keyItems are the sets recorded while the loop ran (copied, since reset() clears loops).
+function reportLoopKeyItems(pools, keyItems)
+    if not next(pools) and not next(keyItems) then
+        return -- Nothing with a key item was traded
+    end
+    suppressLensReminder = true
+    getGeasFeteKeyItems()
+    suppressLensReminder = false
+
+    local function report(label, names)
+        local missing = {}
+        for _, name in ipairs(names) do
+            if not ownsKeyItem(name) then
+                table.insert(missing, name)
+            end
+        end
+        if #missing == 0 then
+            windower.add_to_chat(chatColor, _addon.name .. ": " .. label .. ": all " .. #names .. " key item" .. (#names == 1 and "" or "s") .. " obtained.")
+        else
+            windower.add_to_chat(chatColor, _addon.name .. ": " .. label .. ": " .. #missing .. " of " .. #names .. " still missing: " .. table.concat(missing, ", ") .. ".")
+        end
+    end
+
+    local poolNames = {}
+    for poolName in pairs(pools) do
+        table.insert(poolNames, poolName)
+    end
+    table.sort(poolNames)
+    for _, poolName in ipairs(poolNames) do
+        if KEY_ITEM_POOLS[poolName] then
+            report(KEY_ITEM_POOL_NAMES[poolName] or poolName, KEY_ITEM_POOLS[poolName])
+        end
+    end
+
+    local single = {}
+    for name in pairs(keyItems) do
+        table.insert(single, name)
+    end
+    if #single > 0 then
+        table.sort(single)
+        report("Set key items", single)
+    end
 end
 
 function keyItemPoolComplete(poolName)
@@ -103,6 +158,8 @@ function reset()
     loops.calculated = 0
     loops.calculationComplete = false
     loops.uniqueTrades = 0
+    loops.pools = {} -- keyItemPools traded during this loop (for the end-of-loop check)
+    loops.keyItems = {} -- Key items of the sets traded during this loop
     --loops.initiated = false
 
     itemType = ""
@@ -942,6 +999,7 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
     local inventoryStacks = 0
     local tradeCommand = "tradenpc"
     local tradePool = nil -- keyItemPool of the item being traded, for the menu skip
+    local tradeKeyItem = nil -- Key item of the set being traded
     local commandComplete = false
     local groupReady = true
     local keyItemOwned = false
@@ -1016,6 +1074,7 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
                     loops.calculationComplete = true
                 end
 
+                tradeKeyItem = groups[i].keyItem
                 for o = 1, #tempTableInventory do
                     if tempTableInventory[o].group == groups[i].name then
                         tradeCommand =
@@ -1340,8 +1399,10 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
 
     -- A loop pass with nothing left to trade (e.g. every key item obtained): end the loop and say so
     if tradeCommand == "tradenpc" and loops.allowed and loops.current > 0 then
-        windower.add_to_chat(chatColor, _addon.name .. ": Loop finished after " .. loops.current .. " trade" .. (loops.current == 1 and "" or "s") .. ": nothing left to trade (all key items obtained?)")
+        windower.add_to_chat(chatColor, _addon.name .. ": Loop finished after " .. loops.current .. " trade" .. (loops.current == 1 and "" or "s") .. ": nothing left to trade.")
+        local pools, keyItems = loops.pools, loops.keyItems
         reset()
+        reportLoopKeyItems(pools, keyItems)
         return
     end
 
@@ -1379,6 +1440,14 @@ function calculateAndTrade() -- Scan inventory, calculate possible trades, and b
 
             status_TradeExpected = true
             lastTradeKeyItemPool = tradePool
+            if loops.allowed or loops.requested then
+                if tradePool then
+                    loops.pools[tradePool] = true
+                end
+                if tradeKeyItem then
+                    loops.keyItems[tradeKeyItem] = true
+                end
+            end
             tradeSentAt = os.clock()
             watchTradeWithoutEvent(tradeSentAt)
             if fakeNPC == "" and currentTradeTargetName ~= "" then
@@ -1436,7 +1505,7 @@ function getGeasFeteKeyItems()
             end
         end
 
-        if lastTradeTargetName ~= currentTradeTargetName then
+        if lastTradeTargetName ~= currentTradeTargetName and not suppressLensReminder then
             windower.add_to_chat(chatColor, _addon.name .. ": Don't forget your Tribulens or Radialens!")
         end
 
@@ -1514,7 +1583,12 @@ function onTradeComplete()
                 print("Total Loops Completed: " .. loops.current)
             end
             windower.add_to_chat(chatColor, _addon.name .. ": Loop complete: " .. loops.current .. " trade" .. (loops.current == 1 and "" or "s") .. " with " .. (loops.npcName or currentTradeTargetName) .. ".")
+            local pools, keyItems = loops.pools, loops.keyItems
             reset()
+            -- Give the last key item a moment to show up before checking
+            coroutine.schedule(function()
+                reportLoopKeyItems(pools, keyItems)
+            end, 1.5)
         end
     end
 end
