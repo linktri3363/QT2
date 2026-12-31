@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "1.9.1"
+_addon.version = "1.9.2"
 _addon.command = "qt2"
 
 require("tables")
@@ -608,7 +608,7 @@ function verifyNPCAndGetTrades() -- Check the currently target, or target the ne
         -- Right after an NPC menu closes the game can ignore a new target for a moment: retry a few times
         target = ensureTarget(loops.npcName, tradeNPCSearchDistance)
         if not target or target.name ~= loops.npcName then
-            windower.add_to_chat(chatColor, _addon.name .. ": Loop stopped after " .. loops.current .. " trade" .. (loops.current == 1 and "" or "s") .. ": couldn't re-target " .. loops.npcName .. ".")
+            windower.add_to_chat(chatColor, _addon.name .. ": Loop stopped after " .. loops.current .. " trade" .. (loops.current == 1 and "" or "s") .. ": couldn't re-target " .. loops.npcName .. " (landed on: " .. table.concat(lastTargetAttempts, ", ") .. ").")
             reset()
             return
         end
@@ -620,7 +620,7 @@ function verifyNPCAndGetTrades() -- Check the currently target, or target the ne
         if name then
             target = ensureTarget(name, tradeNPCSearchDistance)
             if not target then
-                windower.add_to_chat(chatColor, _addon.name .. ": Couldn't target " .. name .. ". Target it yourself and try again.")
+                windower.add_to_chat(chatColor, _addon.name .. ": Couldn't target " .. name .. " (landed on: " .. table.concat(lastTargetAttempts, ", ") .. "). Target it yourself and try again.")
                 reset()
                 return
             end
@@ -1578,23 +1578,35 @@ windower.register_event(
 )
 
 -- Target an NPC by name and wait until the game shows it as the target.
--- Alternates the target packet with the game's own /target "<name>" (the packet alone is sometimes ignored).
+-- Tries the target packet once, then cycles /targetnpc (like tapping F8) until it lands on the NPC.
 -- Must be called from a coroutine (addon commands and scheduled functions are). Returns the target or nil.
+lastTargetAttempts = {}
 function ensureTarget(name, maxDistance, attempts)
-    for attempt = 1, attempts or 6 do
-        if attempt % 2 == 1 then
-            targetMobByName(name, maxDistance)
-        else
-            windower.send_command('input /target "' .. name .. '"')
-        end
+    lastTargetAttempts = {}
+    local function check()
         coroutine.sleep(0.6)
         local target = windower.ffxi.get_mob_by_target("t")
+        table.insert(lastTargetAttempts, target and target.name or "nothing")
         if target and target.name == name then
             return target
         end
-        if debug then
-            print("Target attempt " .. attempt .. " for " .. name .. " failed")
+    end
+
+    targetMobByName(name, maxDistance)
+    local target = check()
+    if target then
+        return target
+    end
+
+    for _ = 1, attempts or 8 do
+        windower.send_command("input /targetnpc")
+        target = check()
+        if target then
+            return target
         end
+    end
+    if debug then
+        print("Targeting " .. name .. " landed on: " .. table.concat(lastTargetAttempts, ", "))
     end
     return nil
 end
