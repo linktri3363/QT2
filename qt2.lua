@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "1.9.2"
+_addon.version = "1.9.3"
 _addon.command = "qt2"
 
 require("tables")
@@ -1598,6 +1598,9 @@ function ensureTarget(name, maxDistance, attempts)
         return target
     end
 
+    -- /targetnpc only picks NPCs in front of you: turn to face the NPC first (turning in place, no movement)
+    faceMobByName(name, maxDistance)
+
     for _ = 1, attempts or 8 do
         windower.send_command("input /targetnpc")
         target = check()
@@ -1609,6 +1612,22 @@ function ensureTarget(name, maxDistance, attempts)
         print("Targeting " .. name .. " landed on: " .. table.concat(lastTargetAttempts, ", "))
     end
     return nil
+end
+
+-- Turn the player in place to face the nearest mob with this name. Returns true if turned.
+function faceMobByName(name, maxDistance)
+    local me = windower.ffxi.get_mob_by_target("me")
+    if not me then
+        return false
+    end
+    for _, mob in pairs(windower.ffxi.get_mob_array()) do
+        if mob.valid_target and mob.name == name and mob.distance:sqrt() <= maxDistance then
+            windower.ffxi.turn(-math.atan2(mob.y - me.y, mob.x - me.x))
+            coroutine.sleep(0.3)
+            return true
+        end
+    end
+    return false
 end
 
 -- Name of the nearest NPC that QT2 has trades for, within maxDistance yalms
