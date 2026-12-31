@@ -1,6 +1,6 @@
 _addon.name = "QuickTrade 2"
 _addon.author = "Valok@Asura"
-_addon.version = "1.8.3"
+_addon.version = "1.9.0"
 _addon.command = "qt2"
 
 require("tables")
@@ -2103,8 +2103,7 @@ local confirmKeys = "setkey up down; wait 0.1; setkey up up; wait 0.1; setkey en
 local furnaceObtained = false
 
 -- Geas Fete NPCs whose post-trade menu QT2 answers: down one, Enter = first key item you don't have yet
-local AUTO_SELECT_KEY_ITEM = {["Shiftrix"] = true}
-local selectKeys = "setkey down down; wait 0.1; setkey down up; wait 0.3; setkey enter down; wait 0.1; setkey enter up"
+local AUTO_SELECT_KEY_ITEM = {["Shiftrix"] = true, ["Dremi"] = true, ["Affi"] = true}
 local keyItemObtained = false
 local keyItemMenuTrade = nil -- textSkipTimer value of the trade whose menu was answered
 
@@ -2113,6 +2112,8 @@ local keyItemMenuTrade = nil -- textSkipTimer value of the trade whose menu was 
 -- slot, and choosing slot n is option (n + 1) * 256. QT2 picks the lowest slot not yet owned.
 local KEY_ITEM_MENUS = {
     ReisenjimaT1 = {npc = "Shiftrix", slots = 12},
+    RuaunT1 = {npc = "Dremi", slots = 12},    -- Captured: same menu (9702) and layout as Shiftrix
+    ZitahT1 = {npc = "Affi", slots = 12},     -- Same menu family; not captured yet (falls back to the menu if no key item)
 }
 
 local function u32le(data, offset)
@@ -2186,17 +2187,8 @@ windower.register_event("incoming chunk", function(id, data)
     if id == 0x034 and answerKeyItemMenu(data, target) then
         return true -- Hide the menu
     end
-    coroutine.schedule(function()
-        windower.send_command(selectKeys)
-    end, 1.0)
-    coroutine.schedule(function()
-        if not keyItemObtained and status_TradeInProgress then
-            if debug then
-                print("No key item yet, selecting again")
-            end
-            windower.send_command(selectKeys)
-        end
-    end, 4.0)
+    -- Menus QT2 can't answer directly stay on screen for you to pick
+    -- (the old down + Enter key presses could land on cancel)
 end)
 
 local function retargetIfLooping()
